@@ -823,11 +823,25 @@
 
     // ---- scrolling: stay at the newest message unless they scrolled up to read
     const nearBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 140;
-    const toBottom = () => window.scrollTo(0, document.documentElement.scrollHeight);
+    // A finger on the screen wins: nothing scrolls the chat by itself until they let go (that fight was the "stutter")
+    let touching = false;
+    const onTouch = (e) => { touching = e.type === 'touchstart' || e.type === 'touchmove'; };
+    const toBottom = () => { if (!touching) window.scrollTo(0, document.documentElement.scrollHeight); };
     const stick = () => { toBottom(); [150, 500, 1200].forEach((ms) => setTimeout(() => { if (T.pin && S.thread === T) toBottom(); }, ms)); };
     const onScroll = () => { if (S.thread === T) T.pin = nearBottom(); };
     window.addEventListener('scroll', onScroll, { passive: true });
-    T.cleanup = () => window.removeEventListener('scroll', onScroll);
+    ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((t) => window.addEventListener(t, onTouch, { passive: true }));
+    // The space under the last message follows the composer (taller when typing several lines or replying), no big gap
+    const comp = view.querySelector(chat.readOnly ? '.composer--ro' : '.composer');
+    const fitRoom = () => { const pend = $('#pend'); if (pend && comp) pend.style.paddingBottom = Math.max(0, comp.offsetHeight - 4) + 'px'; };
+    const ro = window.ResizeObserver ? new ResizeObserver(() => { const was = T.pin; fitRoom(); if (was) toBottom(); }) : null;
+    if (ro && comp) ro.observe(comp);
+    fitRoom();
+    T.cleanup = () => {
+      window.removeEventListener('scroll', onScroll);
+      ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((t) => window.removeEventListener(t, onTouch));
+      if (ro) ro.disconnect();
+    };
     box.addEventListener('load', () => { if (T.pin && S.thread === T) toBottom(); }, true); // photos still loading push the list down
 
     // ---- one message
@@ -854,7 +868,7 @@
         const q = m.replyTo ? `<button type="button" class="msg-quote${m.replyTo.img ? ' has-img' : ''}" data-jump="${esc(m.replyTo.id)}">${m.replyTo.img ? `<img class="mq-img" src="${esc(m.replyTo.img)}" alt="">` : ''}<b>${esc(m.replyTo.by)}</b><span>${esc(m.replyTo.text)}</span></button>` : '';
         const imgs = m.media.filter((x) => x.type === 'image'), vids = m.media.filter((x) => x.type === 'video'), files = m.media.filter((x) => x.type === 'file');
         const gallery = imgs.length ? `<div class="msg-gallery g${Math.min(imgs.length, 3)}">${imgs.map((x, i) => `<img class="msg-img" src="${esc(x.url)}" alt="Photo ${i + 1} of ${imgs.length}" data-full="${esc(x.url)}" loading="lazy">`).join('')}</div>` : '';
-        const videos = vids.map((x) => `<video src="${esc(x.url)}" controls playsinline preload="metadata"></video>`).join('');
+        const videos = vids.map((x) => `<video src="${esc(x.url)}#t=0.1" controls playsinline preload="metadata"></video>`).join('');
         const docs = files.map((x) => `<a class="msg-file" href="${esc(fileHref(x))}"${/\.pdf$/i.test(x.name || '') ? '' : ' target="_blank" rel="noopener"'}><span class="fi" aria-hidden="true">📄</span><span class="fn"><b>${esc(x.name)}</b><small>${esc(fmtSize(x.size))} · Tap to open</small></span></a>`).join('');
         const firstUrl = (String(m.text || '').match(URL_RX) || [])[0];
         const linkCard = firstUrl ? `<a class="link-card" hidden data-url="${esc(fullUrl(firstUrl))}" href="${esc(fullUrl(firstUrl))}" target="_blank" rel="noopener noreferrer" aria-label="Open link"></a>` : '';
@@ -934,10 +948,12 @@
       const base = JSON.stringify(rows);
       const pinned = initial || T.pin;
       if (!initial && T.rows) { const had = new Set(T.rows.map((x) => x[0])); if (msgs.some((m) => !had.has(m.id) && !m.mine && m.kind !== 'system')) playNeigh(); }
-      if (initial || !T.rows || base !== T.base) { if (initial || !T.rows || !patch(msgs, rows)) full(msgs); }
-      T.seenSig = paintSeen(msgs, data.seen || []);
+      const changed = initial || !T.rows || base !== T.base;
+      if (changed) { if (initial || !T.rows || !patch(msgs, rows)) full(msgs); }
+      const seenKey = JSON.stringify(data.seen || []);
+      if (changed || seenKey !== T.seenKey) { T.seenSig = paintSeen(msgs, data.seen || []); T.seenKey = seenKey; }
       T.rows = rows; T.base = base;
-      if (pinned) { T.pin = true; stick(); }
+      if (pinned && (changed || seenKey !== T.seenPinKey)) { T.pin = true; T.seenPinKey = seenKey; stick(); }
       const latest = msgs.filter((m) => !m.mine).pop();
       if (latest && latest.at > T.readAt) { T.readAt = latest.at; api('POST', `/chats/${id}/read`).then(refreshCounts).catch(() => {}); }
     }

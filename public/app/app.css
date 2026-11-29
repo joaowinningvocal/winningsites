@@ -265,7 +265,7 @@ b.ok, .ok { color: #1f8a4c; }
 .thread__note { text-align: center; font-size: .82rem; color: var(--ink-soft); padding: 6px 0 0; }
 .thread__empty { text-align: center; margin-top: 30px; }
 .thread .thread__msgs { padding-bottom: 6px; gap: 4px; }
-#pend { padding-bottom: 130px; display: flex; flex-direction: column; gap: 6px; }
+#pend { padding-bottom: 64px; display: flex; flex-direction: column; gap: 6px; }
 
 .msg-dayblock { display: flex; flex-direction: column; gap: 4px; }
 .msg-day { position: sticky; top: calc(64px + var(--sat)); z-index: 2; text-align: center; margin: 10px 0 6px; pointer-events: none; }
@@ -299,7 +299,9 @@ b.ok, .ok { color: #1f8a4c; }
 .msg-gallery.g3 { grid-template-columns: 1fr 1fr 1fr; }
 .msg-gallery .msg-img { width: 100%; max-width: 260px; max-height: 300px; object-fit: cover; cursor: zoom-in; margin: 0; border-radius: 0; }
 .msg-gallery.g2 .msg-img, .msg-gallery.g3 .msg-img { aspect-ratio: 1; height: 100%; }
-.msg-row .msg-bubble video { max-width: 260px; border-radius: 12px; margin: 3px 0; }
+.msg-row .msg-bubble video { display: block; width: 240px; max-width: 100%; height: 300px; object-fit: contain; background: #000; border-radius: 12px; margin: 3px 0; }
+/* One photo: a fixed height, so photos loading while you scroll don't push the messages around */
+.msg-gallery.g1 .msg-img { height: 260px; width: auto; max-width: 100%; min-width: 120px; background: var(--line); }
 .msg-file { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.06); border-radius: 12px; padding: 8px 10px; margin: 3px 0; min-width: 200px; }
 .msg-row.mine .msg-file { background: rgba(255,255,255,.18); }
 .msg-file .fi { font-size: 1.5rem; flex: none; }
@@ -374,7 +376,7 @@ b.ok, .ok { color: #1f8a4c; }
 body.previewing .topbar { top: calc(34px + var(--sat)); padding-top: 0; }
 
 /* Jenna: the chat's name and People stay on top while scrolling through the messages */
-.thread__head { position: sticky; top: calc(60px + var(--sat)); z-index: 20; background: var(--paper); padding-top: 8px; margin-top: -4px; }
+.thread__head { position: sticky; top: calc(60px + var(--sat)); z-index: 20; background: var(--paper); padding-top: 8px; margin: -4px -16px 0; padding-left: 16px; padding-right: 16px; }
 .msg-day { top: calc(128px + var(--sat)); }
 body.previewing .thread__head { top: calc(94px + var(--sat)); }
 body.previewing .msg-day { top: calc(162px + var(--sat)); }
