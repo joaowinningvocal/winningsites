@@ -458,3 +458,51 @@ html[data-theme="dark"] .hero::before { background: linear-gradient(180deg, rgba
 @media (prefers-reduced-motion: reduce) { .feature { transition: none; } }
 .av--none { background: var(--sand); color: var(--ink-soft); }
 .horse-strip__av.av--none { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--sand); }
+
+/* ================================================================ Health tab */
+.hv-tabs { display: flex; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin: 4px 0 14px; }
+.hv-tabs a { flex: 1; text-align: center; padding: 9px 0; border-radius: 999px; font-weight: 600; color: var(--ink-soft); }
+.hv-tabs a[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.hs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.hs div { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; }
+.hs span { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); font-weight: 600; }
+.hs b { font-size: 1rem; margin-top: 2px; }
+.hs .is-alert { border-color: var(--red); background: #FBEAEA; }
+html[data-theme="dark"] .hs .is-alert { background: #3a1a1b; }
+.hs-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.hs-btns .btn:only-child { grid-column: 1 / -1; }
+.hc { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--sand); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); }
+.hc + .hc { margin-top: 10px; }
+.hc.hc--issue { border-left-color: #c98a00; }
+.hc.sev-urgent { border-left-color: var(--red); }
+.hc.sev-watch { border-left-color: #8a8577; }
+.hc.hc--request { border-left-color: #2a6fb0; }
+.hc.is-closed { opacity: .72; box-shadow: none; }
+.hc__top { display: flex; gap: 10px; align-items: flex-start; }
+.hc__ic { font-size: 1.4rem; line-height: 1.2; flex: none; }
+.hc__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hc__main b { font-size: 1.02rem; }
+.hc__main small { color: var(--ink-soft); font-size: .8rem; }
+.hc__horse { font-size: .78rem; font-weight: 700; color: var(--red); text-transform: uppercase; letter-spacing: .04em; }
+.hc__st { flex: none; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--paper); border: 1px solid var(--line); }
+.hc__st.st-open { background: #FFF2D6; border-color: #e8c27a; color: #7a5200; }
+.hc__st.st-requested { background: #E4EEF8; border-color: #9cbde0; color: #1f4f80; }
+.hc__st.st-scheduled { background: #E4F3EA; border-color: #9fd0b0; color: #1f6b3a; }
+.hc__txt { margin: 8px 0 0; white-space: pre-wrap; }
+.hc__pics { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; }
+.hc__pics button { border: 0; padding: 0; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; flex: none; }
+.hc__pics img { width: 100%; height: 100%; object-fit: cover; }
+.hc__private { margin: 8px 0 0; font-size: .78rem; color: var(--ink-soft); font-style: italic; }
+.hc__log { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px dashed var(--line); font-size: .86rem; display: grid; gap: 4px; }
+.hc__log small { color: var(--ink-soft); }
+.hc__acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hc__acts .chip { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: .85rem; }
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 12px; }
+.seg3--wrap { grid-template-columns: repeat(3, 1fr); }
+.seg3 label { position: relative; }
+.seg3 input { position: absolute; opacity: 0; }
+.seg3 span { display: block; text-align: center; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 4px; font-weight: 600; font-size: .9rem; cursor: pointer; }
+.seg3 input:checked + span { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.seg3 input:focus-visible + span { outline: 3px solid var(--red); }
+.quick-tags .qt[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.horse-card__health { font-size: .82rem; font-weight: 600; color: var(--red-deep); margin-top: 2px; }

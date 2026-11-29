@@ -1343,6 +1343,12 @@ module.exports = function ranchRouter({ dataDir }) {
   const chatApi = require('./chats')({ r, db, store, auth, newId, now, str, uploads, stallById, stallOfHorse: boardApi.stallOfHorse, docTitle: (id) => (docById(id) || {}).title || id, scheduleSummary: scheduleApi.summary, push });
   chatApiRef = chatApi;
 
+  // ---- each horse's health log: problems the team flags, the owner's service requests, vet / farrier records
+  const healthApi = require('./health')({ r, db, store, auth, newId, now, str, isDate, uploads, mediaUpload, removeFile,
+    stallName: (h) => (stallById(boardApi.stallOfHorse(h)) || {}).name || '', chatApi, push });
+  chatApi.setHomeExtra((u) => (u.role === 'staff' ? { health: healthApi.counts(u) }
+    : { horseHealth: Object.fromEntries(db.horses.filter((h) => h.ownerId === u.id && h.active !== false).map((h) => [h.id, healthApi.summary(u, h)])) }));
+
   // ---- documents: what each person signed, what the ranch asked them to sign
   const mineWaivers = (u) => db.waivers.filter((w) => !w.deletedAt
     && (w.userId === u.id || (!w.userId && String(w.fields.email || '').toLowerCase() === u.email)));

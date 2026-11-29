@@ -70,6 +70,7 @@
     horse: '<path d="M7 20l1-6-3-3 2-5 4-2 6 1 3 4-2 2-3-1v4l2 6"/>',
     doc: '<path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5"/>',
     cal: '<path d="M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5"/>',
+    heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>',
   };
   const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const feature = ({ href, act, icon, title, sub, badge }) => `<${href ? `a href="${href}"` : `button type="button" data-act="${act}"`} class="feature">
@@ -246,7 +247,9 @@
     const h = location.hash || '#/home';
     document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on', h.startsWith('#/' + a.dataset.nav) || (a.dataset.nav === 'messages' && h.startsWith('#/chat'))));
     let m;
+    if ((m = h.match(/^#\/horse\/([\w-]+)\/health/))) return horseView(m[1], 'health');
     if ((m = h.match(/^#\/horse\/([\w-]+)/))) return horseView(m[1]);
+    if (h.startsWith('#/health')) return healthListView();
     if ((m = h.match(/^#\/chat\/([\w-]+)/))) return chatView(m[1]);
     if (h.startsWith('#/messages')) return messagesView();
     if (h.startsWith('#/checklist')) return checklistView();
@@ -386,7 +389,8 @@
           ${avatar(x, 'horse-card__av')}
           <span class="horse-card__txt"><span class="horse-card__name">${esc(x.name)}${x.fresh ? `<span class="new">${x.fresh} new</span>` : ''}</span>
             <span class="horse-card__stall">${esc(x.stall || 'Stall not assigned')}</span>
-            <span class="horse-card__last">${x.latest ? `${esc(x.latest.caption || 'New photo')} &middot; ${esc(ago(x.latest.at))}` : 'No updates yet'}</span></span>
+            <span class="horse-card__last">${x.latest ? `${esc(x.latest.caption || 'New photo')} &middot; ${esc(ago(x.latest.at))}` : 'No updates yet'}</span>
+            ${(() => { const hh = (h.horseHealth || {})[x.id]; if (!hh) return ''; const t = [hh.openIssues ? `⚠️ ${hh.openIssues} health note${hh.openIssues === 1 ? '' : 's'}` : '', hh.next ? `📅 ${hh.next.what} ${shortDay(hh.next.date)}` : hh.requests ? `🩺 ${hh.requests} request${hh.requests === 1 ? '' : 's'} open` : ''].filter(Boolean).join(' · '); return t ? `<span class="horse-card__health">${esc(t)}</span>` : ''; })()}</span>
           ${x.cover ? `<span class="horse-card__cover"><img src="${esc(x.cover)}" alt="" loading="lazy"></span>` : ''}
         </a>`).join('') : '<div class="empty">Once your horse checks in, the team&rsquo;s photos and videos show up here.</div>');
       body += `<p class="section-label">The ranch</p>
@@ -408,6 +412,7 @@
         body += `<p class="section-label">Horses at the ranch <small>${h.ranchHorses.length}</small></p><div class="horse-strip">${h.ranchHorses.map((x) => `<a href="#/horse/${x.id}" class="horse-strip__item">${avatar(x, 'horse-strip__av')}<span>${esc(x.name)}</span><small>${esc((x.stall || '').replace(/^Barn stall /, 'Stall ').replace(/^Outdoor stall /, 'Outdoor ') || '—')}</small></a>`).join('')}</div>`;
       }
       body += `<p class="section-label">Today</p>`;
+      if (h.health) body += feature({ href: '#/health', icon: 'heart', title: 'Horse health', sub: h.health.issues || h.health.requests ? [h.health.urgent ? `${h.health.urgent} urgent` : '', h.health.issues ? `${h.health.issues} open problem${h.health.issues === 1 ? '' : 's'}` : '', h.health.requests ? `${h.health.requests} service request${h.health.requests === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') : 'Nothing open. Flag a problem from a horse’s page.', badge: (h.health.issues + h.health.requests) || '' });
       if (h.shift) body += feature({ href: '#/checklist', icon: 'check', title: 'Shift checklist', sub: `${h.shift.done.done} of ${h.shift.done.total} done` });
       body += feature({ href: '/admin/#/schedule', icon: 'cal', title: 'Schedule', sub: h.shiftRequests ? `${h.shiftRequests} shift request${h.shiftRequests === 1 ? '' : 's'} to approve` : h.nextShifts && h.nextShifts.length ? `Next: ${h.nextShifts.join(', ')}` : 'AM and PM shifts this week', badge: h.shiftRequests || '' });
       body += feature({ act: 'post', icon: 'camera', title: 'Post an update', sub: 'Photos and videos for the owners' });
@@ -532,7 +537,7 @@
   }
 
   // ------------------------------------------------------------------ horse feed
-  async function horseView(id) {
+  async function horseView(id, tab) {
     view.innerHTML = '<div class="wrap"><p class="muted">Loading…</p></div>';
     const { horse, updates } = await api('GET', `/horses/${id}/updates`);
     api('POST', '/app/seen-updates').then(refreshCounts).catch(() => {});
@@ -547,13 +552,17 @@
         <p class="horse-head__chips">${[horse.breed, horse.stall, `${horse.updates || 0} update${horse.updates === 1 ? '' : 's'}`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</p>
       </section>
       ${horse.careNotes ? `<div class="care-box"><b>Feeding &amp; care</b><p>${esc(horse.careNotes)}</p></div>` : ''}
+      <div class="hv-tabs" role="tablist"><a role="tab" href="#/horse/${esc(id)}" aria-selected="${tab !== 'health'}">Updates</a><a role="tab" href="#/horse/${esc(id)}/health" aria-selected="${tab === 'health'}">Health</a></div>
+      <div id="hv-health"${tab === 'health' ? '' : ' hidden'}><p class="muted">Loading…</p></div>
+      <div id="hv-updates"${tab === 'health' ? ' hidden' : ''}>
       ${updates.length ? updates.map((u) => {
         const d = day(u.createdAt); const head = d !== lastDay ? `<p class="day">${esc(d)}</p>` : ''; lastDay = d;
         const imgs = u.media.filter((m) => m.type === 'image'), vids = u.media.filter((m) => m.type === 'video');
         return `${head}<article class="post"><div class="post__head"><b>${esc(u.authorName)}</b><span>${esc(time(u.createdAt))}</span></div>
           ${u.caption ? `<p class="post__text">${esc(u.caption)}</p>` : '<div style="height:10px"></div>'}
           ${imgs.length || vids.length ? `<div class="post__media${imgs.length === 1 && !vids.length ? ' one' : ''}">${imgs.map((m) => `<button type="button" data-full="${esc(m.url)}"><img src="${esc(m.url)}" alt="Photo of ${esc(horse.name)}" loading="lazy"></button>`).join('')}${vids.map((m) => `<video src="${esc(m.url)}" controls playsinline preload="metadata"></video>`).join('')}</div>` : ''}</article>`;
-      }).join('') : '<div class="empty" style="margin-top:16px">No updates yet.</div>'}</div>`;
+      }).join('') : '<div class="empty" style="margin-top:16px">No updates yet.</div>'}</div></div>`;
+    if (tab === 'health') healthTab(id, horse);
     const cam = $('#horse-photo'), file = $('#horse-photo-file');
     if (cam && !S.viewAs) {
       cam.onclick = () => file.click();
@@ -571,6 +580,116 @@
       };
     } else if (cam) cam.hidden = true;
   }
+  // ------------------------------------------------------------------ health log (a horse's Health tab, the team's open list)
+  const HICON = { issue: '⚠️', request: '🩺', vet: '🩺', farrier: '🔨', vaccine: '💉', deworm: '💊', dental: '🦷', note: '📝', dentist: '🦷', chiro: '🦴', other: '📋' };
+  const shortDay = (d) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) : '');
+  const STATUS = { open: 'Open', resolved: 'Resolved', requested: 'Requested', scheduled: 'Scheduled', done: 'Done', cancelled: 'Cancelled' };
+  function healthCard(e, L, withHorse) {
+    const icon = e.kind === 'issue' && e.severity === 'urgent' ? '🚨' : e.kind === 'request' ? HICON[e.service] || '🩺' : HICON[e.kind] || '📝';
+    const kindLabel = e.kind === 'issue' ? L[e.severity] : e.kind === 'request' ? `${L[e.service]} request` : L[e.kind];
+    const photos = e.media.filter((m) => m.type === 'image');
+    const acts = [e.can.resolve && ['resolve', 'Resolve'], e.can.share && ['share', 'Tell the owner'], e.can.schedule && ['schedule', 'Schedule'],
+      e.can.done && ['done', 'Mark done'], e.can.follow && ['note', 'Add a note'], e.can.cancel && ['cancel', 'Cancel']].filter(Boolean);
+    return `<article class="hc hc--${esc(e.kind)}${e.kind === 'issue' ? ' sev-' + esc(e.severity) : ''}${['resolved', 'done', 'cancelled'].includes(e.status) ? ' is-closed' : ''}" data-entry="${esc(e.id)}">
+      <div class="hc__top"><span class="hc__ic" aria-hidden="true">${icon}</span>
+        <span class="hc__main">${withHorse ? `<a class="hc__horse" href="#/horse/${esc(e.horse.id)}/health">${esc(e.horse.name)}${e.horse.stall ? ` · ${esc(e.horse.stall)}` : ''}</a>` : ''}<b>${esc(e.title)}</b>
+          <small>${esc(kindLabel)} · ${esc(e.date ? shortDay(e.date) : ago(e.at))} · ${esc(e.by)}</small></span>
+        ${e.status ? `<span class="hc__st st-${esc(e.status)}">${esc(STATUS[e.status] || e.status)}</span>` : ''}</div>
+      ${e.details ? `<p class="hc__txt">${esc(e.details)}</p>` : ''}
+      ${photos.length ? `<div class="hc__pics">${photos.map((m) => `<button type="button" data-full="${esc(m.url)}"><img src="${esc(m.url)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
+      ${e.kind === 'issue' && !e.shared && e.can.share !== undefined && S.me.role === 'staff' ? '<p class="hc__private">Only the team sees this</p>' : ''}
+      ${e.log.length ? `<ul class="hc__log">${e.log.map((x) => `<li><b>${esc(x.by)}</b> ${x.status ? `${esc(STATUS[x.status] || x.status).toLowerCase()}${x.text ? ': ' : ''}` : ''}${esc(x.text)} <small>${esc(ago(x.at))}</small></li>`).join('')}</ul>` : ''}
+      ${acts.length && !S.viewAs ? `<div class="hc__acts">${acts.map(([k, t]) => `<button type="button" class="chip" data-hact="${k}">${t}</button>`).join('')}</div>` : ''}
+    </article>`;
+  }
+  async function healthTab(id, horse) {
+    const box = $('#hv-health');
+    let d;
+    try { d = await api('GET', `/horses/${id}/health`); } catch (ex) { box.innerHTML = `<div class="empty">${esc(ex.message)}</div>`; return; }
+    const s = d.summary, L = d.labels;
+    box.innerHTML = `<div class="hs">
+        <div><span>Last vet</span><b>${esc(s.lastVet ? shortDay(s.lastVet) : '—')}</b></div>
+        <div><span>Last farrier</span><b>${esc(s.lastFarrier ? shortDay(s.lastFarrier) : '—')}</b></div>
+        <div class="${s.openIssues ? 'is-alert' : ''}"><span>${s.next ? 'Next' : 'Open'}</span><b>${esc(s.next ? `${s.next.what.split(' ')[0]} ${shortDay(s.next.date)}` : s.openIssues ? `${s.openIssues} problem${s.openIssues === 1 ? '' : 's'}` : 'All good')}</b></div>
+      </div>
+      ${S.viewAs ? '' : `<div class="hs-btns">${d.staff ? `<button class="btn btn--red" type="button" data-hnew="issue">⚠️ Report a problem</button><button class="btn" type="button" data-hnew="record">+ Add a record</button>` : '<button class="btn btn--red" type="button" data-hnew="request">🩺 Request a service</button>'}</div>`}
+      ${d.entries.length ? d.entries.map((e) => healthCard(e, L)).join('') : `<div class="empty">${d.staff ? 'Nothing here yet. Flag a problem or add the vet and farrier visits.' : 'Nothing here yet. Ask for the vet, the farrier or another service any time.'}</div>`}`;
+    box.onclick = (ev) => {
+      const n = ev.target.closest('[data-hnew]');
+      if (n) return healthForm(id, horse, n.dataset.hnew, d.lead, () => healthTab(id, horse));
+      const a = ev.target.closest('[data-hact]');
+      if (a) return healthAction(a.closest('[data-entry]').dataset.entry, a.dataset.hact, () => healthTab(id, horse));
+    };
+  }
+  const PROBLEMS = ['Limping', 'Not eating', 'Colic signs', 'Cut or wound', 'Swelling', 'Off or lethargic', 'Lost a shoe', 'Coughing'];
+  function healthForm(id, horse, kind, lead, done) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+    const photos = `<input type="file" id="hf-files" accept="image/*,video/*" multiple hidden><button class="btn" type="button" id="hf-add">${ic('camera')}&nbsp; Add photos</button><div class="thumbs" id="hf-thumbs"></div>`;
+    const html = kind === 'issue' ? `<h2>Report a problem</h2><p class="muted">${esc(horse.name)}. Barn Management hears about it right away.</p>
+        <div class="quick-tags">${PROBLEMS.map((p) => `<button type="button" class="qt" data-pick="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        <div class="field"><label for="hf-t">What’s wrong?</label><input id="hf-t" maxlength="120" placeholder="Limping front left"></div>
+        <div class="seg3" role="radiogroup" aria-label="How urgent">${[['watch', 'Keep an eye'], ['soon', 'Soon'], ['urgent', 'Urgent']].map(([v, t], i) => `<label><input type="radio" name="sev" value="${v}"${i === 1 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>
+        <div class="field"><label for="hf-d">Details (optional)</label><textarea id="hf-d" rows="3" placeholder="Since this morning, warm to the touch"></textarea></div>
+        ${photos}
+        ${lead ? '<label class="pick"><input type="checkbox" id="hf-share"> Tell the owner now</label>' : '<p class="muted" style="margin-top:8px">The owner sees it once a manager shares it.</p>'}`
+      : kind === 'record' ? `<h2>Add a record</h2><p class="muted">${esc(horse.name)}. The owner sees records.</p>
+        <div class="field"><label for="hf-k">What was it?</label><select id="hf-k">${[['vet', 'Vet visit'], ['farrier', 'Farrier'], ['vaccine', 'Vaccine'], ['deworm', 'Deworming'], ['dental', 'Dental'], ['note', 'Note']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+        <div class="field"><label for="hf-date">Day</label><input id="hf-date" type="date" value="${today}"></div>
+        <div class="field"><label for="hf-t">Title</label><input id="hf-t" maxlength="120" placeholder="Reset all four shoes"></div>
+        <div class="field"><label for="hf-d">Details (optional)</label><textarea id="hf-d" rows="3"></textarea></div>${photos}`
+      : `<h2>Request a service</h2><p class="muted">For ${esc(horse.name)}. The ranch schedules it and tells you here.</p>
+        <div class="seg3 seg3--wrap" role="radiogroup" aria-label="Service">${[['vet', 'Vet'], ['farrier', 'Farrier'], ['dentist', 'Dentist'], ['chiro', 'Chiropractor'], ['other', 'Other']].map(([v, t], i) => `<label><input type="radio" name="svc" value="${v}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div>
+        <div class="field"><label for="hf-date">Preferred day (optional)</label><input id="hf-date" type="date" min="${today}"></div>
+        <div class="field"><label for="hf-d">What do you need?</label><textarea id="hf-d" rows="3" placeholder="Spring shots and a Coggins"></textarea></div>${photos}`;
+    openSheet(`${html}<button class="btn btn--red btn--big" type="button" id="hf-go" style="margin-top:14px">${kind === 'issue' ? 'Send to the team' : kind === 'record' ? 'Save' : 'Send request'}</button><p class="err" id="hf-err"></p>`, (sheet) => {
+      let files = [];
+      const q = (x) => $(x, sheet);
+      sheet.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { q('#hf-t').value = b.dataset.pick; sheet.querySelectorAll('[data-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
+      q('#hf-add').onclick = () => q('#hf-files').click();
+      q('#hf-files').onchange = (ev) => { files = files.concat([...ev.target.files]).slice(0, 6); q('#hf-thumbs').innerHTML = files.map((f) => (f.type.startsWith('image') ? `<img src="${URL.createObjectURL(f)}" alt="">` : '<span class="muted">Video</span>')).join(''); };
+      q('#hf-go').onclick = async () => {
+        const fd = new FormData();
+        const val = (x) => (q(x) ? q(x).value.trim() : '');
+        if (kind === 'issue') { fd.append('kind', 'issue'); fd.append('title', val('#hf-t')); fd.append('severity', (sheet.querySelector('input[name=sev]:checked') || {}).value || 'soon'); if (q('#hf-share') && q('#hf-share').checked) fd.append('share', 'true'); }
+        else if (kind === 'record') { fd.append('kind', val('#hf-k')); fd.append('title', val('#hf-t')); fd.append('date', val('#hf-date')); }
+        else { fd.append('kind', 'request'); fd.append('service', (sheet.querySelector('input[name=svc]:checked') || {}).value || 'other'); fd.append('date', val('#hf-date')); }
+        fd.append('details', val('#hf-d'));
+        files.forEach((f) => fd.append('files', f));
+        q('#hf-go').disabled = true;
+        try { await upload(`/horses/${id}/health`, fd); sheet.close(); toast(kind === 'issue' ? 'Sent to Barn Management' : kind === 'record' ? 'Saved' : 'Request sent to the ranch'); done(); }
+        catch (ex) { q('#hf-err').textContent = ex.message; q('#hf-go').disabled = false; }
+      };
+    });
+  }
+  function healthAction(entryId, action, done) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+    const needsDate = action === 'schedule' || action === 'done';
+    const title = { resolve: 'Resolve', share: 'Tell the owner', schedule: 'Schedule it', done: 'Mark done', note: 'Add a note', cancel: 'Cancel it' }[action];
+    openSheet(`<h2>${title}</h2>
+      ${needsDate ? `<div class="field"><label for="ha-date">Day</label><input id="ha-date" type="date" value="${today}"></div>` : ''}
+      <div class="field"><label for="ha-n">${action === 'share' ? 'Message for the owner (optional)' : action === 'note' ? 'Note' : 'Note (optional)'}</label><textarea id="ha-n" rows="3"></textarea></div>
+      <button class="btn btn--red btn--big" type="button" id="ha-go">${title}</button><p class="err" id="ha-err"></p>`, (sheet) => {
+      $('#ha-go', sheet).onclick = async () => {
+        try {
+          await api('PATCH', `/health/${entryId}`, { action, note: $('#ha-n', sheet).value, ...(needsDate ? { date: $('#ha-date', sheet).value } : {}) });
+          sheet.close(); toast('Saved'); done();
+        } catch (ex) { $('#ha-err', sheet).textContent = ex.message; }
+      };
+    });
+  }
+  async function healthListView() {
+    view.innerHTML = '<div class="wrap"><p class="muted">Loading…</p></div>';
+    let d;
+    try { d = await api('GET', '/health/open'); } catch (ex) { return loadFailed(ex, healthListView); }
+    view.innerHTML = `<div class="wrap"><a class="back" href="#/home">&lsaquo; Home</a><h1 style="font-size:1.8rem">Horse health</h1>
+      <p class="muted">Open problems and service requests, urgent first. To flag something new, open the horse and tap Health.</p>
+      <div id="hl">${d.entries.length ? d.entries.map((e) => healthCard(e, d.labels, true)).join('') : '<div class="empty">Nothing open. All the horses are doing fine.</div>'}</div></div>`;
+    $('#hl').onclick = (ev) => {
+      const a = ev.target.closest('[data-hact]');
+      if (a) healthAction(a.closest('[data-entry]').dataset.entry, a.dataset.hact, healthListView);
+    };
+  }
+
   // A picture from the phone, cropped square from the middle and made small (fast to upload, sharp on any screen)
   function squareJpeg(file, size) {
     return new Promise((resolve, reject) => {

@@ -168,6 +168,15 @@ Em `/admin/#/board` (e no atalho **Stall board** da Home do app, para manager e 
 
 **Mudar por algumas datas (NFR):** ao tocar numa baia, cada estadia tem **Move for some dates**. Escolhe o dia da saída, o dia da volta e, pra cada cavalo, outra baia ou **Off the property**. A estadia vira até três partes (antes, durante e depois), e todas levam junto dono, telefones, notas e nome do cavalo. O assistente faz o mesmo (ferramenta `move_for_dates`) e não pede de novo dados que já estão no board. O calendário mostra 2 semanas, 1 mês ou 2 meses, e **+ Block out stalls** bloqueia qualquer data.
 
+## Saúde dos cavalos (aba Health)
+
+Cada cavalo tem as abas **Updates** e **Health**. Na Health ficam o último vet, o último ferrador, a próxima visita e o histórico.
+
+- **Problemas:** a equipe toca em **Report a problem** (atalhos como Limping, Not eating, Colic signs; gravidade Keep an eye / Soon / Urgent; fotos). O Barn Management recebe no chat e no celular. O que um ranch hand sinaliza **só aparece pro dono quando um manager ou o office toca em Tell the owner**; manager e office podem compartilhar na hora. Cada problema tem notas de acompanhamento até alguém tocar em **Resolve**.
+- **Pedidos do dono:** **Request a service** (vet, ferrador, dentista, quiroprata, outro, com dia preferido). Aparece no chat do dono com o rancho e no Barn Management; a equipe agenda (**Schedule**) e marca como feito (**Mark done**), e o dono recebe cada passo.
+- **Registros:** **Add a record** (vet, ferrador, vacina, vermífugo, dentes, nota). O dono sempre vê.
+- A Home da equipe tem **Horse health**, com tudo o que está aberto, urgente primeiro (`#/health`). Os cartões dos donos mostram problemas compartilhados e a próxima visita.
+
 ## Trocar o mapa
 
 Substitua `public/img/ranch-map.jpg` (e `ranch-map-small.jpg`) e ajuste `lib/ranch-layout.js`: o tamanho da imagem, o retângulo de cada baia e as áreas sem reserva, tudo em pixels da imagem. Preços, fotos e status das baias continuam como estão.

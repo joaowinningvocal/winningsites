@@ -615,6 +615,7 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
 
   // ---------------------------------------------------------------- home screen
   const photoOf = (h) => (h.photo ? `/api/ranch/horses/${h.id}/photo?v=${encodeURIComponent(h.photoAt || '')}` : null);
+  let homeExtra = null; // other parts of the app add their numbers to the Home screen (the health log)
   r.get('/app/home', auth.requireUser, (req, res) => {
     const u = req.user;
     const unread = visibleChats(u).reduce((t, c) => t + chatOut(u, c).unread, 0);
@@ -633,6 +634,7 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     const toSign = (db.signRequests || []).filter((q) => q.userId === u.id && q.status === 'pending').length;
     const out = { user: auth.publicUser(u), unread, horses, toSign };
     // The team's Home: every horse at the ranch, with its picture, to open its page (care notes and updates)
+    if (homeExtra) Object.assign(out, homeExtra(u) || {});
     if (isTeam(u)) out.ranchHorses = db.horses.filter((h) => h.active !== false && !h.demo).sort((a, b) => (!!b.photo - !!a.photo) || a.name.localeCompare(b.name)) // the ones with a picture first
       .map((h) => ({ id: h.id, name: h.name, stall: (stallById(stallOfHorse(h)) || {}).name || '', photo: photoOf(h) }));
     if (isStaff(u)) {
@@ -657,5 +659,18 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     res.json({ ok: true });
   });
 
-  return { postSignRequest, unreadTotal };
+  // For other parts of the app (the health log): a note in Barn Management or in an owner's chat with the ranch, plus phones
+  function noteToManagement(text, data) {
+    const c = channel('management');
+    if (!c) return;
+    sys(c, text);
+    if (push) push.sendMany(membersOf(c).map((u) => u.id), { title: 'Barn Management', body: text, data: { type: 'alert', chatId: c.id, ...(data || {}) } });
+  }
+  function noteToOwner(ownerId, text, data) {
+    if (!ownerId || !db.users.some((u) => u.id === ownerId)) return;
+    const c = ownerChat(ownerId);
+    sys(c, text);
+    if (push) push.send(ownerId, { title: 'Winning Ranch', body: text, data: { type: 'alert', chatId: c.id, ...(data || {}) } }).catch(() => {});
+  }
+  return { postSignRequest, unreadTotal, noteToManagement, noteToOwner, setHomeExtra: (f) => { homeExtra = f; } };
 };
