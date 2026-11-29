@@ -33,7 +33,10 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     { key: 'management', title: 'Barn Management', about: 'Barn management team' },
     { key: 'workers', title: 'Winning Ranch - Workers', about: 'The ranch team and Barn Management' },
     { key: 'boarders', title: 'Winning Ranch - Boarders', about: 'Every horse owner and Barn Management' },
+    // What's new in the app: João (through the ops key) posts each release here and tags everyone; the team reads and reacts
+    { key: 'updates', title: 'Winning Ranch - App Updates', about: 'What’s new in the app', who: 'The whole team and Barn Management' },
   ];
+  const canPostIn = (u, c) => !(c.type === 'channel' && c.key === 'updates') || !!(u && (isLead(u) || u.master));
   const channel = (key) => db.chats.find((c) => c.type === 'channel' && c.key === key);
   {
     let changed = false;
@@ -62,7 +65,8 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
   const inChannel = (u, c) => u.active !== false && !excludedOf(c).includes(u.id) && (extraOf(c).includes(u.id)
     || (c.key === 'management' ? isManagement(u)
       : c.key === 'workers' ? isTeam(u) || isManagement(u)
-        : c.key === 'boarders' ? (u.role === 'owner' && !u.demo) || isManagement(u) : false)); // store review accounts stay out
+        : c.key === 'boarders' ? (u.role === 'owner' && !u.demo) || isManagement(u)
+          : c.key === 'updates' ? (isTeam(u) && !u.demo) || isManagement(u) : false)); // store review accounts stay out
   const channelMembers = (c) => db.users.filter((u) => inChannel(u, c));
   const ownerChat = (ownerId) => {
     let c = db.chats.find((x) => x.type === 'owner' && x.ownerId === ownerId);
@@ -146,6 +150,7 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
       memberCount: membersOf(c).length,
       about: c.type === 'channel' ? CHANNELS.find((ch) => ch.key === c.key).about : undefined,
       canManage: canManage(u, c), canManagePeople: canManagePeople(u, c), canModerate: canModerate(u),
+      readOnly: !canPostIn(u, c) || undefined,
       last: last ? { text: snippet(last), at: last.at, by: last.userId === u.id ? 'You' : last.userId ? nameOf(last.userId) : '' } : null,
       unread: msgs.filter((m) => m.userId !== u.id && m.at > seen && m.kind !== 'system').length,
       mentioned: msgs.some((m) => m.userId !== u.id && m.at > seen && !m.deletedAt && (m.mentionIds || []).includes(u.id)),
@@ -247,7 +252,7 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     const inIt = new Set(members.map((x) => x.id));
     const person = (x) => ({ id: x.id, name: x.name, tag: TAG(x), you: x.id === u.id || undefined, added: extraOf(c).includes(x.id) || undefined, owner: c.ownerId === x.id || undefined });
     const manage = canManagePeople(u, c);
-    const note = c.type === 'channel' && c.key !== 'management' ? `${CHANNELS.find((ch) => ch.key === c.key).about} are in this chat automatically. Removing someone takes them out of this chat only.`
+    const note = c.type === 'channel' && c.key !== 'management' ? `${(({ who, about }) => who || about)(CHANNELS.find((ch) => ch.key === c.key))} are in this chat automatically. Removing someone takes them out of this chat only.`
       : c.type === 'owner' ? 'The owner and the ranch team. Add a co-owner, a trainer or anyone who should follow this horse.'
         : c.type === 'dm' ? 'Adding someone turns this conversation into a group.' : '';
     return {
@@ -438,6 +443,7 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     const clientKey = str(b.clientKey, 60);
     const dup = clientKey && db.messages.find((x) => x.clientKey === clientKey && x.userId === req.user.id && x.chatId === c.id);
     if (dup) { files.forEach((f) => fs.promises.unlink(f.path).catch(() => {})); return res.status(201).json({ message: msgOut(req.user, dup) }); }
+    if (!canPostIn(req.user, c)) { files.forEach((f) => fs.promises.unlink(f.path).catch(() => {})); return res.status(403).json({ error: 'Only the office and managers post in App Updates.' }); }
     const text = str(b.text, 4000);
     if (!text && !files.length) return res.status(400).json({ error: 'Write a message or add a photo.' });
     const replyTo = str(b.replyTo, 40);
@@ -672,5 +678,19 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     sys(c, text);
     if (push) push.send(ownerId, { title: 'Winning Ranch', body: text, data: { type: 'alert', chatId: c.id, ...(data || {}) } }).catch(() => {});
   }
-  return { postSignRequest, unreadTotal, noteToManagement, noteToOwner, setHomeExtra: (f) => { homeExtra = f; } };
+  // App Updates: a post from the ops key (always tagging @everyone, so it reaches every phone as a mention)
+  async function postUpdate(u, raw) {
+    const c = channel('updates');
+    let text = str(raw, 4000).trim();
+    if (!text) return { error: 'Write the update.' };
+    if (!/(^|[^\w@])@everyone\b/i.test(text)) text = '@everyone ' + text;
+    const m = { id: newId(), chatId: c.id, userId: u.id, text, media: [], at: now() };
+    setMentions(m, c);
+    db.messages.push(m);
+    (db.reads[u.id] = db.reads[u.id] || {})[c.id] = m.at;
+    await store.save();
+    notifyMessage(c, m, u);
+    return { message: msgOut(u, m), chatId: c.id, tagged: (m.mentionIds || []).length };
+  }
+  return { postSignRequest, unreadTotal, postUpdate, noteToManagement, noteToOwner, setHomeExtra: (f) => { homeExtra = f; } };
 };

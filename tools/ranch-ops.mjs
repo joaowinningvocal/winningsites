@@ -7,6 +7,7 @@
 //   node tools/ranch-ops.mjs PATCH /admin/users/<id> '{"position":"manager"}'
 //   node tools/ranch-ops.mjs POST /admin/users/<id>/invite '{"email":true}'
 //   node tools/ranch-ops.mjs GET /chats                         then POST /chats/<id>/people '{"add":["<userId>"]}'
+//   node tools/ranch-ops.mjs POST /ops/update '{"text":"..."}'  a post in Winning Ranch - App Updates, tagging @everyone (only after João okays the text)
 //   node tools/ranch-ops.mjs POST /admin/email-test             a test email to the acting account
 //   node tools/ranch-ops.mjs GET /admin/invite-all              (POST starts "Invite everyone": only when asked)
 // Method: GET by default, POST when a JSON body is given, or name it first (GET POST PATCH PUT DELETE).

@@ -315,6 +315,12 @@ module.exports = function ranchRouter({ dataDir }) {
     commit: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || null, startedAt: STARTED_AT,
   }));
   r.get('/ops/push', (_req, res) => res.json({ enabled: push.enabled(), phones: db.users.filter((u) => (u.pushTokens || []).length).map((u) => ({ name: u.name, phones: u.pushTokens.map((t) => ({ platform: t.platform, at: t.at, ends: String(t.token).slice(-6) })) })), recent: push.recent() }));
+  // App Updates channel: what's new, posted after João okays the text; tags @everyone
+  r.post('/ops/update', async (req, res) => {
+    if (!chatApiRef) return res.status(503).json({ error: 'Starting up, try again.' });
+    const out = await chatApiRef.postUpdate(req.user, req.body && req.body.text);
+    res.status(out.error ? 400 : 201).json(out);
+  });
   r.get('/ops/logs', (req, res) => res.json({ lines: require('../lib/oplog').recent({ limit: Number(req.query.limit) || 200, q: req.query.q }) }));
   r.get('/ops/people', (req, res) => {
     const q = String(req.query.q || '').toLowerCase();

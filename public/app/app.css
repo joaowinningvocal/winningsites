@@ -515,3 +515,4 @@ html[data-theme="dark"] .hs .is-alert { background: #3a1a1b; }
 .pick small { display: block; font-weight: 400; font-size: .82rem; }
 .alert-pick { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
 .alert-pick:has(input:checked) { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--card)); }
+.composer--ro { margin: 0; text-align: center; color: var(--ink-soft); font-size: .9rem; padding: 14px 16px; }

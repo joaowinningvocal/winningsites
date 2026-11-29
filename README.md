@@ -178,6 +178,16 @@ Cada cavalo tem as abas **Updates** e **Health**. Na Health ficam o último vet,
 - **Alerta pela foto:** no **Post an update**, a chave **⚠️ Alert: something’s wrong** manda a foto e o texto pra aba Health do cavalo como problema (primeira linha vira o título), com gravidade, em vez de postar pro dono.
 - A Home da equipe tem **Horse health**, com tudo o que está aberto, urgente primeiro (`#/health`). Os cartões dos donos mostram problemas compartilhados e a próxima visita.
 
+## Canal App Updates
+
+**Winning Ranch - App Updates** é o canal de novidades do app: toda a equipe (menos as contas de review da loja) e o Barn Management estão nele automaticamente; donos não veem. Só o office, os managers e a conta master postam; o resto lê e reage.
+
+Cada novidade é postada pela API de ops depois que o João aprova o texto, sempre marcando todo mundo (o servidor põe `@everyone` no começo se faltar, então chega no celular de todos como menção):
+
+```
+MSYS_NO_PATHCONV=1 node tools/ranch-ops.mjs POST /ops/update '{"text":"..."}'
+```
+
 ## Convidar um boarder (dono de cavalo)
 
 Home do office ou do barn manager → **Invite a boarder** (também em People → **Invite a boarder** e em Horses → **Invite the owner**, que abre já com o cavalo marcado; o link é `/#/invite-boarder?horse=ID`).

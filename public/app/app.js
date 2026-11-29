@@ -812,7 +812,8 @@
         ${chat.type === 'owner' && isStaff() && pos() !== 'hand' ? '<button class="req-btn" type="button" id="req-sign">Request signature</button>' : ''}</div>
       <p class="thread__note" id="net" hidden>Reconnecting…</p>
       <div class="thread__msgs" id="msgs"></div><div id="pend"></div></div>
-      <div class="composer"><div class="mention-box" id="mention-box" role="listbox" aria-label="Mention someone" hidden></div><div class="mode-bar" id="mode-bar" hidden></div><p class="pending" id="pending" hidden></p><form id="send" novalidate>
+      ${chat.readOnly ? '<p class="composer composer--ro">Only the office and managers post here. Long-press a message to react.</p>' : ''}
+      <div class="composer"${chat.readOnly ? ' style="display:none"' : ''}><div class="mention-box" id="mention-box" role="listbox" aria-label="Mention someone" hidden></div><div class="mode-bar" id="mode-bar" hidden></div><p class="pending" id="pending" hidden></p><form id="send" novalidate>
         <button class="attach" type="button" id="attach" aria-label="Add photos, videos or files">${ic('camera')}</button>
         <input type="file" id="file" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" multiple hidden>
         <textarea id="text" rows="1" placeholder="Message" aria-label="Message" autocapitalize="sentences" enterkeyhint="send"></textarea>
