@@ -518,3 +518,9 @@ html[data-theme="dark"] .hs .is-alert { background: #3a1a1b; }
 .alert-pick { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
 .alert-pick:has(input:checked) { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--card)); }
 .composer--ro { margin: 0; text-align: center; color: var(--ink-soft); font-size: .9rem; padding: 14px 16px; }
+
+/* add team members */
+.tm-card { position: relative; border: 1px solid var(--line); border-radius: 14px; padding: 6px 14px 4px; margin: 0 0 12px; background: var(--card); }
+.tm-card legend { font-weight: 700; font-size: .85rem; padding: 0 6px; color: var(--ink-soft); }
+.tm-x { position: absolute; top: 4px; right: 8px; border: 0; background: none; font-size: 1.5rem; line-height: 1; color: var(--ink-soft); padding: 4px 8px; cursor: pointer; }
+.tm-ok { border-bottom: 1px solid var(--line); padding: 10px 0; }

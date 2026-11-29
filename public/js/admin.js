@@ -347,11 +347,11 @@
             <p class="inline-error full" data-err></p>
             <div class="form-actions full"><button class="btn btn--red btn--sm" type="submit">Add and get login link</button><button class="btn btn--sm btn--ghost" type="button" data-cancel>Cancel</button></div>
             <div class="full" id="new-invite"></div>
-          </form>` : `<div class="btn-row"><a class="btn btn--red" href="/#/invite-boarder">Invite a boarder</a><button class="btn" data-add>Add a person</button><button class="btn" data-bulk>Add several at once</button><button class="btn" data-invite-all>Invite everyone to the app</button></div>
+          </form>` : `<div class="btn-row"><a class="btn btn--red" href="/#/add-team">Add team members</a><a class="btn btn--red" href="/#/invite-boarder">Invite a boarder</a><button class="btn" data-bulk>Paste a list</button><button class="btn" data-invite-all>Invite everyone to the app</button></div>
           <div class="panel" id="invite-all" hidden style="margin-top:14px"></div>
-          <form class="panel" id="bulk" hidden novalidate style="margin-top:14px"><h2 style="margin:0 0 6px">Add several at once</h2>
-            <p class="muted">One person per line: name, email, phone, position (ranch hand, ranch manager, office, lesson program or owner). Each one gets an invite email.</p>
-            <div class="field"><textarea name="lines" rows="7" placeholder="Gabi, gabi@example.com, 702-555-0100, ranch manager"></textarea></div>
+          <form class="panel" id="bulk" hidden novalidate style="margin-top:14px"><h2 style="margin:0 0 6px">Paste a list</h2>
+            <p class="muted">One person per line, in any order: name, email, phone and position (ranch hand, barn manager, office, lesson program or owner). Commas are optional. Each one gets an invite email.</p>
+            <div class="field"><textarea name="lines" rows="7" placeholder="Gabi Ruiz gabi@example.com 702-555-0100 barn manager"></textarea></div>
             <div class="form-actions"><button class="btn btn--red btn--sm" type="submit">Add and email invites</button></div><div id="bulk-out"></div></form>`}
         <div class="cards" style="margin-top:18px">${users.map((u) => `
           <article class="card" data-id="${u.id}" data-name="${esc(u.name)}">

@@ -188,6 +188,12 @@ Cada novidade é postada pela API de ops depois que o João aprova o texto, semp
 MSYS_NO_PATHCONV=1 node tools/ranch-ops.mjs POST /ops/update '{"text":"..."}'
 ```
 
+## Adicionar pessoas da equipe
+
+Home do office ou do barn manager → **Add team members** (também em People → **Add team members**; link `/#/add-team`). Um cartão por pessoa com Nome, Telefone, Email e Cargo (Ranch hand, Barn manager, Office, Lesson program) e **+ Add another person**. Confere todo mundo antes de criar (email sem o final, tipo `@gmail`, aparece em vermelho com a sugestão); cada um recebe o convite por email, e a tela tem **Text the invite** e **Copy the invite**.
+
+People → **Paste a list** ainda aceita uma pessoa por linha, em qualquer ordem e sem precisar de vírgula (`Gabi Ruiz gabi@example.com 702-555-0100 barn manager`).
+
 ## Convidar um boarder (dono de cavalo)
 
 Home do office ou do barn manager → **Invite a boarder** (também em People → **Invite a boarder** e em Horses → **Invite the owner**, que abre já com o cavalo marcado; o link é `/#/invite-boarder?horse=ID`).

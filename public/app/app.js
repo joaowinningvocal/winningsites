@@ -250,6 +250,7 @@
     if ((m = h.match(/^#\/horse\/([\w-]+)\/health/))) return horseView(m[1], 'health');
     if ((m = h.match(/^#\/horse\/([\w-]+)/))) return horseView(m[1]);
     if (h.startsWith('#/health')) return healthListView();
+    if (h.startsWith('#/add-team')) { history.replaceState(null, '', '#/home'); homeView(); return addTeamSheet(); }
     if (h.startsWith('#/invite-boarder')) {
       const horse = (h.match(/[?&]horse=([\w-]+)/) || [])[1] || '';
       history.replaceState(null, '', '#/home');
@@ -426,6 +427,7 @@
       body += feature({ href: '#/documents', icon: 'pen', title: 'My documents', sub: h.toSign ? `${h.toSign} to sign` : 'Employee packet, with the W-9', badge: h.toSign || '' });
       if (p !== 'hand') {
         body += `<p class="section-label">Ranch</p>`;
+        body += feature({ act: 'add-team', icon: 'people', title: 'Add team members', sub: 'Ranch hands, managers, office: name, phone and email, then they get an invite' });
         body += feature({ act: 'invite-boarder', icon: 'people', title: 'Invite a boarder', sub: 'Their account, their horses and the boarding agreement, in one step' });
         body += feature({ href: '/admin/#/board', icon: 'stall', title: 'Stall board', sub: 'Who’s in each stall, add horses, ask the stall assistant' });
         body += feature({ href: '/admin/#/bookings', icon: 'cal', title: 'Bookings', sub: h.pendingBookings ? `${h.pendingBookings} waiting for you` : 'Nothing waiting', badge: h.pendingBookings || '' });
@@ -1370,6 +1372,65 @@
     });
   }
 
+  // ------------------------------------------------------------------ add team members (office and barn manager)
+  // Jenna: "I tried adding 3 ranch hands but it says info is invalid". One card per person, each field on its own,
+  // "+ Add another person", and each one gets the invite by email (and a Text button when there's a phone).
+  const TEAM_POS = [['hand', 'Ranch hand'], ['manager', 'Barn manager'], ['office', 'Office'], ['lessons', 'Lesson program']];
+  function addTeamSheet() {
+    const card = (n) => `<fieldset class="tm-card" data-row="${n}"><legend>Person ${n}</legend>${n > 1 ? `<button type="button" class="tm-x" data-drop="${n}" aria-label="Remove person ${n}">&times;</button>` : ''}
+      <div class="field"><label for="tm-n${n}">Name</label><input id="tm-n${n}" data-k="name" autocomplete="off" autocapitalize="words"></div>
+      <div class="field"><label for="tm-p${n}">Phone</label><input id="tm-p${n}" data-k="phone" type="tel" autocomplete="off" inputmode="tel"></div>
+      <div class="field"><label for="tm-e${n}">Email (they log in with it)</label><input id="tm-e${n}" data-k="email" type="email" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false"></div>
+      <div class="field"><label for="tm-r${n}">Position</label><select id="tm-r${n}" data-k="position">${TEAM_POS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+      <p class="err" data-err></p></fieldset>`;
+    openSheet(`<h2>Add team members</h2><p class="muted">Each person gets an email with a link to set their password. Ranch hands see their shifts, the checklist, the horses and the team chats.</p>
+      <form id="tm" novalidate style="margin-top:12px"><div id="tm-rows">${card(1)}</div>
+        <button class="btn" type="button" id="tm-more">+ Add another person</button>
+        <button class="btn btn--red btn--big" type="submit" style="margin-top:12px">Add and send invites</button><p class="err" id="tm-err"></p></form>
+      <div id="tm-done"></div>`, (sheet) => {
+      const q = (x) => $(x, sheet);
+      let n = 1;
+      q('#tm-more').onclick = () => { n += 1; q('#tm-rows').insertAdjacentHTML('beforeend', card(n)); q(`#tm-n${n}`).focus(); };
+      q('#tm-rows').addEventListener('click', (e) => { const x = e.target.closest('[data-drop]'); if (x) x.closest('.tm-card').remove(); });
+      const done = [];
+      q('#tm').onsubmit = async (e) => {
+        e.preventDefault();
+        const rows = [...sheet.querySelectorAll('.tm-card')];
+        const people = rows.map((r) => ({ r, v: Object.fromEntries([...r.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value.trim()])) }))
+          .filter((x) => x.v.name || x.v.email || x.v.phone);
+        if (!people.length) { q('#tm-err').textContent = 'Fill in at least one person.'; return; }
+        // Check everyone first, so nobody is added twice when one of them has a typo
+        let bad = false;
+        for (const { r, v } of people) {
+          const err = !v.name ? 'Add the name.' : !v.email ? 'Add the email. It’s what they log in with.'
+            : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) ? (/@[^\s@.]+$/.test(v.email) ? `The email is missing its ending. Did you mean ${v.email}.com?` : 'Check the email.') : '';
+          r.querySelector('[data-err]').textContent = err; if (err) bad = true;
+        }
+        if (bad) { q('#tm-err').textContent = 'Fix the ones in red, then send again.'; return; }
+        q('#tm-err').textContent = '';
+        const go = q('#tm button[type=submit]'); go.disabled = true;
+        for (const { r, v } of people) {
+          try {
+            const out = await api('POST', '/admin/users', { ...v, role: 'staff' });
+            done.push({ ...out, phone: v.phone });
+            r.remove();
+          } catch (ex) { r.querySelector('[data-err]').textContent = ex.message; }
+        }
+        go.disabled = false;
+        const left = sheet.querySelectorAll('.tm-card').length;
+        if (!left) { q('#tm').hidden = true; sheet.querySelector('.sheet__body > .muted').hidden = true; } else q('#tm-err').textContent = 'The others were added. Fix the ones left and send again.';
+        q('#tm-done').innerHTML = done.length ? `<p class="section-label">Added</p>${done.map((d, i) => {
+          const text = `Hi ${d.user.name.split(' ')[0]}! Here's your invite to the Winning Ranch app. Open it to set your password: ${d.inviteUrl}`;
+          return `<div class="tm-ok"><b>${esc(d.user.name)}</b> <span class="muted">${esc((TEAM_POS.find(([p]) => p === d.user.position) || [, 'Team'])[1])}</span>
+            <p class="muted" style="margin:2px 0 6px">${d.emailed ? `Invite emailed to ${esc(d.user.email)}.` : `The email didn&rsquo;t go out, so text them the link.`}</p>
+            <div class="btn-row">${d.phone ? `<a class="btn btn--sm${d.emailed ? '' : ' btn--red'}" href="sms:${esc(d.phone)}?&body=${encodeURIComponent(text)}">Text the invite</a>` : ''}<button class="btn btn--sm" type="button" data-copy-i="${i}">Copy the invite</button></div></div>`;
+        }).join('')}${left ? '' : '<button class="btn" type="button" id="tm-again" style="margin-top:12px">Add more people</button>'}` : '';
+        sheet.querySelectorAll('[data-copy-i]').forEach((b) => { b.onclick = async () => { const d = done[+b.dataset.copyI]; try { await navigator.clipboard.writeText(`Your Winning Ranch invite: ${d.inviteUrl}`); toast('Copied'); } catch (_) { toast('Couldn’t copy'); } }; });
+        if (q('#tm-again')) q('#tm-again').onclick = () => addTeamSheet();
+      };
+    });
+  }
+
   // ------------------------------------------------------------------ invite a boarder (office and barn manager)
   // One form: their name and email, tick their horses (the board already knows most owners, so tapping a name fills it
   // in), and the boarding agreement goes to their chat. They get an email to set a password and see only their horses.
@@ -1568,7 +1629,7 @@
     const full = e.target.closest('[data-full]');
     if (full) { const lb = $('#lightbox'); $('img', lb).src = full.dataset.full; lb.showModal(); return; }
     const a = e.target.closest('[data-act]');
-    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else shiftAct(a.dataset.act, a); }
+    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else if (a.dataset.act === 'add-team') addTeamSheet(); else shiftAct(a.dataset.act, a); }
   });
   $('#lightbox').onclick = () => $('#lightbox').close();
   $('#fab').onclick = () => postSheet();

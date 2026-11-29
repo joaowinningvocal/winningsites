@@ -1341,12 +1341,19 @@ module.exports = function ranchRouter({ dataDir }) {
     const lines = String((req.body && req.body.lines) || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 50);
     const results = [];
     for (const line of lines) {
-      const [name, email, phone, posRaw] = line.split(',').map((x) => (x || '').trim());
-      const e = (email || '').toLowerCase();
-      const posWord = (posRaw || '').toLowerCase();
+      // Jenna typed "AJ Smith aj@gmail.com 7025551234 ranch hand" with no commas: find the email, the phone and the
+      // position wherever they are, and the name is what's left
+      const email = (line.match(/[^\s,;<>()]+@[^\s,;<>()]+/) || [''])[0].replace(/[.,;]+$/, '');
+      const phone = ((line.replace(email, ' ').match(/\+?\(?\d[\d\s().-]{6,}\d/) || [''])[0]).trim();
+      const POS_RX = /\b(ranch hand|hand|barn manager|ranch manager|manager|office|lesson program|lessons?|owner|boarder|client)\b/i;
+      const left = line.replace(email, ' ').replace(phone, ' ');
+      const posRaw = (left.match(POS_RX) || [''])[0];
+      const name = left.replace(POS_RX, ' ').replace(/[,;|()]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const e = email.toLowerCase();
+      const posWord = posRaw.toLowerCase();
       const isOwner = /owner|boarder|client/.test(posWord);
       const position = isOwner ? undefined : /lesson/.test(posWord) ? 'lessons' : /manager/.test(posWord) ? 'manager' : /office/.test(posWord) ? 'office' : 'hand';
-      if (!name || !validEmail(e)) { results.push({ line, error: 'Needs a name and a valid email.' }); continue; }
+      if (!name || !validEmail(e)) { results.push({ line, name, error: !name ? 'Needs a name.' : !e ? 'Needs an email.' : `Check the email (${e}): it needs the full ending, like @gmail.com.` }); continue; }
       if (db.users.some((u) => u.email === e)) { results.push({ line, name, error: 'Already in People.' }); continue; }
       const user = { id: newId(), name: str(name, 100), email: e, phone: str(phone, 40), role: isOwner ? 'owner' : 'staff', position, password: null, active: true, createdAt: now() };
       giveTempPassword(user);
