@@ -259,7 +259,7 @@
           <dt>Owner</dt><dd>${esc(h.ownerName || 'None')}${h.ownerName && !h.hasAccount ? ' <small class="muted">(no app account yet)</small>' : ''}</dd>
           <dt>Updates</dt><dd>${h.updates}</dd>${h.breed ? `<dt>Breed</dt><dd>${esc(h.breed)}</dd>` : ''}
           ${h.notes ? `<dt>Feeding &amp; care</dt><dd class="care-notes">${esc(h.notes)}</dd>` : ''}</dl>
-        <div class="btn-row"><a class="btn btn--sm btn--red" href="#/post" data-post="${h.id}">Post update</a><button class="btn btn--sm btn--ghost" data-edit="${h.id}">Edit</button></div>
+        <div class="btn-row"><a class="btn btn--sm btn--red" href="#/post" data-post="${h.id}">Post update</a><button class="btn btn--sm btn--ghost" data-edit="${h.id}">Edit</button>${!h.hasAccount && !(h.stay && h.stay.ours) ? `<a class="btn btn--sm btn--ghost" href="/#/invite-boarder?horse=${h.id}">Invite the owner</a>` : ''}</div>
       </article>`;
     const group = (title, list) => (list.length ? `<h2 style="margin-top:32px">${title} <small class="muted">(${list.length})</small></h2><div class="cards">${list.map(card).join('')}</div>` : '');
 
@@ -347,7 +347,7 @@
             <p class="inline-error full" data-err></p>
             <div class="form-actions full"><button class="btn btn--red btn--sm" type="submit">Add and get login link</button><button class="btn btn--sm btn--ghost" type="button" data-cancel>Cancel</button></div>
             <div class="full" id="new-invite"></div>
-          </form>` : `<div class="btn-row"><button class="btn btn--red" data-add>Add a person</button><button class="btn" data-bulk>Add several at once</button><button class="btn" data-invite-all>Invite everyone to the app</button></div>
+          </form>` : `<div class="btn-row"><a class="btn btn--red" href="/#/invite-boarder">Invite a boarder</a><button class="btn" data-add>Add a person</button><button class="btn" data-bulk>Add several at once</button><button class="btn" data-invite-all>Invite everyone to the app</button></div>
           <div class="panel" id="invite-all" hidden style="margin-top:14px"></div>
           <form class="panel" id="bulk" hidden novalidate style="margin-top:14px"><h2 style="margin:0 0 6px">Add several at once</h2>
             <p class="muted">One person per line: name, email, phone, position (ranch hand, ranch manager, office, lesson program or owner). Each one gets an invite email.</p>

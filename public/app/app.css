@@ -506,3 +506,12 @@ html[data-theme="dark"] .hs .is-alert { background: #3a1a1b; }
 .seg3 input:focus-visible + span { outline: 3px solid var(--red); }
 .quick-tags .qt[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .horse-card__health { font-size: .82rem; font-weight: 600; color: var(--red-deep); margin-top: 2px; }
+
+/* invite a boarder */
+.ib-owners { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.ib-owner { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; max-width: 100%; padding: 9px 13px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: inherit; font: inherit; cursor: pointer; }
+.ib-owner small { color: var(--ink-soft); font-size: .8rem; }
+.ib-owner[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.pick small { display: block; font-weight: 400; font-size: .82rem; }
+.alert-pick { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
+.alert-pick:has(input:checked) { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--card)); }

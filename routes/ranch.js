@@ -978,6 +978,75 @@ module.exports = function ranchRouter({ dataDir }) {
     res.status(201).json({ user: auth.publicUser(user), inviteUrl, emailed: !!(mail && mail.ok), emailError: mail && !mail.ok ? mail.error : undefined });
   });
 
+  // ---- invite a boarder (Randy: "about to invite horse boarders, how do we designate them?"): one form that makes the
+  // owner account, links their horses, asks for the boarding agreement and emails the invite.
+  // The board already knows most owners (Jenna's barn sheet: owner name and phone on each stay), so the form starts
+  // from there: pick "Kelli Fyles" and her name, phone and four horses are filled in.
+  staff.get('/boarders/candidates', (_req, res) => {
+    const groups = new Map();
+    for (const h of db.horses.filter((x) => x.active !== false && !x.demo)) {
+      const acct = h.ownerId && db.users.find((u) => u.id === h.ownerId && u.role === 'owner');
+      if (acct) continue;
+      const place = boardApi.placeOf(h.id);
+      if (place && place.stay.ours) continue; // the ranch's own horses
+      const stay = place ? place.stay : {};
+      const owner = str(h.ownerName || stay.name || '', 100);
+      const key = owner.toLowerCase() || '~' + h.id;
+      const g = groups.get(key) || { owner, phone: '', email: '', horses: [] };
+      g.phone = g.phone || (Array.isArray(stay.phones) && stay.phones[0]) || stay.phone || '';
+      g.email = g.email || stay.email || '';
+      g.horses.push({ id: h.id, name: h.name, stall: (stallById(place ? place.stallId : h.stallId) || {}).name || '' });
+      groups.set(key, g);
+    }
+    res.json({ owners: [...groups.values()].sort((a, b) => (!a.owner - !b.owner) || a.owner.localeCompare(b.owner)) });
+  });
+
+  staff.post('/boarders', async (req, res) => {
+    const b = req.body || {};
+    const name = str(b.name, 100), email = str(b.email, 160).toLowerCase(), phone = str(b.phone, 40);
+    if (!name) return res.status(400).json({ error: 'Add the owner’s name.' });
+    if (!validEmail(email)) return res.status(400).json({ error: 'Add a valid email. It’s what they log in with.' });
+    const horseIds = (Array.isArray(b.horseIds) ? b.horseIds : []).map(String).filter((id) => db.horses.some((h) => h.id === id));
+    const newHorses = (Array.isArray(b.newHorses) ? b.newHorses : []).map((x) => str(x, 80)).filter(Boolean).slice(0, 10);
+    if (!horseIds.length && !newHorses.length) return res.status(400).json({ error: 'Pick their horse, or type its name.' });
+    let user = db.users.find((u) => u.email === email);
+    if (user && user.role !== 'owner') return res.status(409).json({ error: 'That email belongs to someone on the team.' });
+    const isNew = !user;
+    if (isNew) {
+      user = { id: newId(), name, email, phone, role: 'owner', password: null, active: true, createdAt: now() };
+      db.users.push(user);
+    } else if (user.active === false) user.active = true;
+    if (phone && !user.phone) user.phone = phone;
+    const linked = [];
+    for (const id of horseIds) {
+      const h = db.horses.find((x) => x.id === id);
+      Object.assign(h, { ownerId: user.id, ownerName: '' });
+      linked.push(h.name);
+    }
+    for (const hn of newHorses) {
+      db.horses.push({ id: newId(), name: hn, breed: '', notes: '', arrivedOn: boardApi.today(), ownerId: user.id, ownerName: '', stallId: '', active: true, createdAt: now() });
+      linked.push(hn);
+    }
+    // The boarding agreement, as a card in their chat with the ranch and in their Documents
+    let boarding = false;
+    if (b.boarding !== false && !db.waivers.some((w) => w.docId === 'boarding' && !w.deletedAt && (w.userId === user.id || String((w.fields || {}).email || '').toLowerCase() === email))
+      && !db.signRequests.some((q) => q.userId === user.id && q.docId === 'boarding' && q.status === 'pending')) {
+      const q = { id: newId(), userId: user.id, docId: 'boarding', note: '', status: 'pending', requestedBy: req.user.name, requestedById: req.user.id, requestedAt: now() };
+      db.signRequests.push(q);
+      chatApi.postSignRequest(user.id, req.user.id, [q.id], '');
+      boarding = true;
+    }
+    await store.save();
+    let inviteUrl = null, mail = null;
+    if (!user.password) {
+      inviteUrl = `${origin(req)}/#/invite/${auth.createInvite(user)}`;
+      mail = b.sendEmail === false ? null : await emailInvite(user, inviteUrl, req.user);
+      if (mail && mail.ok) { user.appInviteAt = now(); await store.save(); }
+    }
+    console.log(`[ranch] ${req.user.name} invited boarder ${user.name} (${linked.join(', ')})`);
+    res.status(isNew ? 201 : 200).json({ user: auth.publicUser(user), isNew, horses: linked, boarding, inviteUrl, emailed: !!(mail && mail.ok), emailError: mail && !mail.ok ? mail.error : undefined, hasPassword: !!user.password });
+  });
+
   staff.post('/users/:id/invite', async (req, res) => {
     const user = db.users.find((u) => u.id === req.params.id);
     if (!user) return res.status(404).json({ error: 'Person not found.' });
@@ -1351,7 +1420,7 @@ module.exports = function ranchRouter({ dataDir }) {
 
   // ---- documents: what each person signed, what the ranch asked them to sign
   const mineWaivers = (u) => db.waivers.filter((w) => !w.deletedAt
-    && (w.userId === u.id || (!w.userId && String(w.fields.email || '').toLowerCase() === u.email)));
+    && (w.userId === u.id || (!w.userId && String((w.fields || {}).email || '').toLowerCase() === u.email)));
   const docsFor = (u) => (u.role === 'staff' ? ['employee'] : ['boarding', 'participant', 'minor']);
 
   r.get('/my/documents', auth.requireUser, (req, res) => {

@@ -250,6 +250,12 @@
     if ((m = h.match(/^#\/horse\/([\w-]+)\/health/))) return horseView(m[1], 'health');
     if ((m = h.match(/^#\/horse\/([\w-]+)/))) return horseView(m[1]);
     if (h.startsWith('#/health')) return healthListView();
+    if (h.startsWith('#/invite-boarder')) {
+      const horse = (h.match(/[?&]horse=([\w-]+)/) || [])[1] || '';
+      history.replaceState(null, '', '#/home');
+      homeView();
+      return inviteBoarderSheet(horse);
+    }
     if ((m = h.match(/^#\/chat\/([\w-]+)/))) return chatView(m[1]);
     if (h.startsWith('#/messages')) return messagesView();
     if (h.startsWith('#/checklist')) return checklistView();
@@ -420,6 +426,7 @@
       body += feature({ href: '#/documents', icon: 'pen', title: 'My documents', sub: h.toSign ? `${h.toSign} to sign` : 'Employee packet, with the W-9', badge: h.toSign || '' });
       if (p !== 'hand') {
         body += `<p class="section-label">Ranch</p>`;
+        body += feature({ act: 'invite-boarder', icon: 'people', title: 'Invite a boarder', sub: 'Their account, their horses and the boarding agreement, in one step' });
         body += feature({ href: '/admin/#/board', icon: 'stall', title: 'Stall board', sub: 'Who’s in each stall, add horses, ask the stall assistant' });
         body += feature({ href: '/admin/#/bookings', icon: 'cal', title: 'Bookings', sub: h.pendingBookings ? `${h.pendingBookings} waiting for you` : 'Nothing waiting', badge: h.pendingBookings || '' });
         if (p === 'office') body += feature({ href: '/admin/#/waivers', icon: 'doc', title: 'Waivers', sub: h.waiversToCountersign ? `${h.waiversToCountersign} to countersign` : 'All countersigned', badge: h.waiversToCountersign || '' });
@@ -1346,6 +1353,60 @@
     });
   }
 
+  // ------------------------------------------------------------------ invite a boarder (office and barn manager)
+  // One form: their name and email, tick their horses (the board already knows most owners, so tapping a name fills it
+  // in), and the boarding agreement goes to their chat. They get an email to set a password and see only their horses.
+  async function inviteBoarderSheet(horseId) {
+    let owners;
+    try { ({ owners } = await api('GET', '/admin/boarders/candidates')); } catch (ex) { toast(ex.message); return; }
+    const all = owners.flatMap((o) => o.horses.map((x) => ({ ...x, owner: o.owner })));
+    const known = owners.map((o, i) => (o.owner ? `<button type="button" class="ib-owner" data-o="${i}" aria-pressed="false"><b>${esc(o.owner)}</b><small>${esc(o.horses.map((x) => x.name).join(', '))}</small></button>` : '')).join('');
+    openSheet(`<h2>Invite a boarder</h2><p class="muted">Makes their account, links their horses and emails them a link to set a password. They see only their own horses, their chat with the ranch and their documents.</p>
+      ${known ? `<p class="section-label">Owners on the stall board</p><div class="ib-owners">${known}</div>` : ''}
+      <form id="ib" novalidate style="margin-top:12px">
+        <div class="field"><label for="ib-n">Owner&rsquo;s name</label><input id="ib-n" autocomplete="off"></div>
+        <div class="field"><label for="ib-e">Email (they log in with it)</label><input id="ib-e" type="email" autocomplete="off" inputmode="email"></div>
+        <div class="field"><label for="ib-p">Phone (optional)</label><input id="ib-p" type="tel" autocomplete="off"></div>
+        <p class="section-label">Their horses</p>
+        ${all.length ? all.map((x) => `<label class="pick"><input type="checkbox" value="${x.id}"${x.id === horseId ? ' checked' : ''}> <span>${esc(x.name)}<small class="muted">${[x.stall, x.owner].filter(Boolean).map(esc).join(' · ')}</small></span></label>`).join('') : '<p class="muted">Every horse on the ranch already has an owner account.</p>'}
+        <div class="field" style="margin-top:10px"><label for="ib-new">A horse that isn&rsquo;t listed (optional)</label><input id="ib-new" autocomplete="off" placeholder="Horse name. Several? Separate them with commas"></div>
+        <label class="pick"><input type="checkbox" id="ib-b" checked> Ask them to sign the boarding agreement</label>
+        <button class="btn btn--red btn--big" type="submit" style="margin-top:12px">Invite</button><p class="err" id="ib-err"></p></form><div id="ib-done"></div>`, (sheet) => {
+      const q = (x) => $(x, sheet);
+      const pickOwner = (i) => {
+        const o = owners[i];
+        sheet.querySelectorAll('[data-o]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === String(i))));
+        q('#ib-n').value = o.owner; if (o.phone) q('#ib-p').value = o.phone; if (o.email) q('#ib-e').value = o.email;
+        const mine = new Set(o.horses.map((x) => x.id));
+        sheet.querySelectorAll('#ib input[type=checkbox][value]').forEach((c) => { c.checked = mine.has(c.value); });
+        if (!q('#ib-e').value) q('#ib-e').focus();
+      };
+      sheet.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => pickOwner(Number(b.dataset.o)); });
+      // Opened from a horse ("Invite the owner"): start from that horse's owner
+      if (horseId) { const i = owners.findIndex((o) => o.owner && o.horses.some((x) => x.id === horseId)); if (i >= 0) pickOwner(i); }
+      q('#ib').onsubmit = async (e) => {
+        e.preventDefault();
+        const body = { name: q('#ib-n').value.trim(), email: q('#ib-e').value.trim(), phone: q('#ib-p').value.trim(),
+          horseIds: [...sheet.querySelectorAll('#ib input[type=checkbox][value]:checked')].map((x) => x.value),
+          newHorses: q('#ib-new').value.split(',').map((x) => x.trim()).filter(Boolean), boarding: q('#ib-b').checked };
+        const go = q('#ib button[type=submit]'); go.disabled = true;
+        try {
+          const r = await api('POST', '/admin/boarders', body);
+          const fn = r.user.name.split(' ')[0];
+          const text = r.inviteUrl ? `Hi ${fn}! Here's your invite to the Winning Ranch app. You'll get photos and updates of ${r.horses.join(' and ')}, message the barn${r.boarding ? ' and sign your boarding agreement' : ''}: ${r.inviteUrl}` : '';
+          q('#ib').hidden = true; sheet.querySelectorAll('.ib-owners, .section-label').forEach((x) => { x.hidden = true; });
+          q('#ib-done').innerHTML = `<p class="ok-line">${esc(r.user.name)} is set up as the owner of ${esc(r.horses.join(', '))}.${r.boarding ? ' The boarding agreement is waiting in their chat.' : ''}</p>
+            <p class="muted">${r.hasPassword ? 'They already have a password, so the horses show up the next time they open the app.' : r.emailed ? `Invite emailed to ${esc(r.user.email)}. You can also text it.` : `The email didn&rsquo;t go out, so text them the link. <small>(${esc(String(r.emailError || 'Email isn’t set up').replace(/\.$/, ''))})</small>`}</p>
+            ${text && body.phone ? `<a class="btn btn--red btn--big" href="sms:${esc(body.phone)}?&body=${encodeURIComponent(text)}">Text the invite</a>` : ''}
+            ${text ? '<button class="btn" type="button" id="ib-copy" style="margin-top:8px">Copy the invite</button>' : ''}
+            <button class="btn" type="button" id="ib-again" style="margin-top:8px">Invite another boarder</button>`;
+          if (q('#ib-copy')) q('#ib-copy').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (_) { toast('Couldn’t copy'); } };
+          q('#ib-again').onclick = () => inviteBoarderSheet();
+        } catch (ex) { q('#ib-err').textContent = ex.message; go.disabled = false; }
+      };
+    });
+  }
+
   function clientWaiverSheet() {
     openSheet(`<h2>Send waivers</h2><p class="muted">The client gets an email with a button for each document. You can also text the links.</p>
       <form id="cw" novalidate style="margin-top:12px">
@@ -1417,12 +1478,15 @@
     const lastId = localStorage.getItem('wr-last-horse');
     openSheet(`<h2>Post an update</h2><form id="post" novalidate>
       <div class="field"><label for="p-h">Horse</label><select id="p-h">${active.map((x) => `<option value="${x.id}"${x.id === lastId ? ' selected' : ''}>${esc(x.name)}${x.stallName ? `, ${esc(x.stallName)}` : ''}</option>`).join('')}</select></div>
+      <label class="pick alert-pick"><input type="checkbox" id="p-al"> <span>⚠️ Alert: something&rsquo;s wrong<small class="muted">Saves it to the horse&rsquo;s Health tab instead</small></span></label>
+      <div id="p-alx" hidden><div class="seg3" role="radiogroup" aria-label="How urgent">${[['watch', 'Keep an eye'], ['soon', 'Soon'], ['urgent', 'Urgent']].map(([v, t], i) => `<label><input type="radio" name="p-sev" value="${v}"${i === 1 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>
+        <p class="muted" style="margin:0 0 10px">Barn Management hears about it right away. The owner doesn&rsquo;t see it until a manager shares it.</p></div>
       <div class="quick-tags" role="group" aria-label="Quick notes">${QUICK_TAGS.map((t) => `<button type="button" class="qt" data-tag="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>
       <div class="field"><label for="p-c">What&rsquo;s new?</label><textarea id="p-c" rows="3" placeholder="Ate all his breakfast, then an hour in the round pen."></textarea></div>
       <input type="file" id="p-f" accept="image/*,video/*" multiple hidden>
       <button class="btn" type="button" id="p-add">${ic('camera')}&nbsp; Add photos or videos</button>
       <div class="thumbs" id="p-t"></div><div class="bar" id="p-bar" hidden><i></i></div>
-      <button class="btn btn--red btn--big" type="submit" style="margin-top:10px">Post to the owner</button><p class="err" id="p-err"></p></form>`, (sheet) => {
+      <button class="btn btn--red btn--big" type="submit" id="p-go" style="margin-top:10px">Post to the owner</button><p class="err" id="p-err"></p></form>`, (sheet) => {
       let files = [];
       // Fed, watered…: one tap adds the line to the note (tap again to take it out), then add a photo of the horse or stall
       const cap = $('#p-c', sheet);
@@ -1435,14 +1499,36 @@
         const picked = QUICK_TAGS.filter((t) => sheet.querySelector(`[data-tag="${t}"]`).getAttribute('aria-pressed') === 'true');
         cap.value = [...picked, ...typed].join(String.fromCharCode(10)).trim();
       }; });
+      const alertOn = () => $('#p-al', sheet).checked;
+      $('#p-al', sheet).onchange = () => {
+        const on = alertOn();
+        $('#p-alx', sheet).hidden = !on; sheet.querySelector('.quick-tags').hidden = on;
+        $('#p-go', sheet).textContent = on ? 'Send the alert' : 'Post to the owner';
+        sheet.querySelector('label[for=p-c]').textContent = on ? 'What did you see?' : 'What’s new?';
+        cap.placeholder = on ? 'Swelling on the left front, warm to the touch' : 'Ate all his breakfast, then an hour in the round pen.';
+      };
       $('#p-add', sheet).onclick = () => $('#p-f', sheet).click();
       $('#p-f', sheet).onchange = (e) => { files = files.concat([...e.target.files]); $('#p-t', sheet).innerHTML = files.map((f) => f.type.startsWith('image') ? `<img src="${URL.createObjectURL(f)}" alt="">` : '<span class="muted">Video</span>').join(''); };
       $('#post', sheet).onsubmit = async (e) => {
         e.preventDefault();
         const caption = $('#p-c', sheet).value.trim();
         if (!caption && !files.length) { $('#p-err', sheet).textContent = 'Add a photo, a video or a note.'; return; }
-        const fd = new FormData(); fd.append('horseId', $('#p-h', sheet).value); fd.append('caption', caption); files.forEach((f) => fd.append('files', f));
         const bar = $('#p-bar', sheet); bar.hidden = !files.length;
+        if (alertOn()) {
+          // First line is the title on the Health tab, the rest the details
+          const lines = caption.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !QUICK_TAGS.includes(l));
+          const fd = new FormData(); fd.append('kind', 'issue'); fd.append('severity', (sheet.querySelector('input[name=p-sev]:checked') || {}).value || 'soon');
+          fd.append('title', (lines.shift() || 'Alert from a photo').slice(0, 120)); fd.append('details', lines.join(String.fromCharCode(10)));
+          files.slice(0, 6).forEach((f) => fd.append('files', f));
+          $('#p-go', sheet).disabled = true;
+          try {
+            await upload(`/horses/${$('#p-h', sheet).value}/health`, fd, (p) => { bar.firstElementChild.style.width = Math.round(p * 100) + '%'; });
+            localStorage.setItem('wr-last-horse', $('#p-h', sheet).value);
+            sheet.close(); toast('Alert saved to the horse’s Health tab');
+          } catch (ex) { $('#p-err', sheet).textContent = ex.message; $('#p-go', sheet).disabled = false; }
+          return;
+        }
+        const fd = new FormData(); fd.append('horseId', $('#p-h', sheet).value); fd.append('caption', caption); files.forEach((f) => fd.append('files', f));
         try {
           await upload('/admin/updates', fd, (p) => { bar.firstElementChild.style.width = Math.round(p * 100) + '%'; });
           localStorage.setItem('wr-last-horse', $('#p-h', sheet).value);
@@ -1465,7 +1551,7 @@
     const full = e.target.closest('[data-full]');
     if (full) { const lb = $('#lightbox'); $('img', lb).src = full.dataset.full; lb.showModal(); return; }
     const a = e.target.closest('[data-act]');
-    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else shiftAct(a.dataset.act, a); }
+    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else shiftAct(a.dataset.act, a); }
   });
   $('#lightbox').onclick = () => $('#lightbox').close();
   $('#fab').onclick = () => postSheet();

@@ -175,7 +175,19 @@ Cada cavalo tem as abas **Updates** e **Health**. Na Health ficam o último vet,
 - **Problemas:** a equipe toca em **Report a problem** (atalhos como Limping, Not eating, Colic signs; gravidade Keep an eye / Soon / Urgent; fotos). O Barn Management recebe no chat e no celular. O que um ranch hand sinaliza **só aparece pro dono quando um manager ou o office toca em Tell the owner**; manager e office podem compartilhar na hora. Cada problema tem notas de acompanhamento até alguém tocar em **Resolve**.
 - **Pedidos do dono:** **Request a service** (vet, ferrador, dentista, quiroprata, outro, com dia preferido). Aparece no chat do dono com o rancho e no Barn Management; a equipe agenda (**Schedule**) e marca como feito (**Mark done**), e o dono recebe cada passo.
 - **Registros:** **Add a record** (vet, ferrador, vacina, vermífugo, dentes, nota). O dono sempre vê.
+- **Alerta pela foto:** no **Post an update**, a chave **⚠️ Alert: something’s wrong** manda a foto e o texto pra aba Health do cavalo como problema (primeira linha vira o título), com gravidade, em vez de postar pro dono.
 - A Home da equipe tem **Horse health**, com tudo o que está aberto, urgente primeiro (`#/health`). Os cartões dos donos mostram problemas compartilhados e a próxima visita.
+
+## Convidar um boarder (dono de cavalo)
+
+Home do office ou do barn manager → **Invite a boarder** (também em People → **Invite a boarder** e em Horses → **Invite the owner**, que abre já com o cavalo marcado; o link é `/#/invite-boarder?horse=ID`).
+
+- Os donos que já estão no Stall board (nome e telefone da stay) aparecem como botões: tocar preenche nome, telefone e marca os cavalos deles. Só falta o email.
+- Cria a conta de dono (role `owner`) ou reaproveita a que já existe com aquele email; email de alguém da equipe é recusado.
+- Liga os cavalos marcados (e cria os que forem digitados) a essa conta. O dono só vê os próprios cavalos.
+- Pede o **Boarding agreement** no chat do dono com o rancho (se ainda não assinou nem tem pedido aberto).
+- Manda o email com o link pra criar a senha; a tela também tem **Text the invite** e **Copy the invite**. Rodar de novo gera um link novo (o anterior deixa de valer).
+- API: `GET /api/ranch/admin/boarders/candidates`, `POST /api/ranch/admin/boarders` `{ name, email, phone, horseIds, newHorses, boarding, sendEmail }`.
 
 ## Trocar o mapa
 
