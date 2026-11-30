@@ -89,18 +89,13 @@ window.WRSchedule = (() => {
       </ul></section>`;
   }
 
-  // ---------------------------------------------------------------- managers: save, with undo
-  async function save(changes, done) {
-    const before = changes.map((c) => {
-      const row = rowOf(c.usual ? 'w' + c.weekday : c.day);
-      return { ...c, userIds: row[c.slot].slice() };
-    });
+  // ---------------------------------------------------------------- managers: save
+  // No "Added … / Undo" pop-up (Randy: it covered the next shifts and stayed too long; the × on a name undoes it).
+  // Only a problem shows a message.
+  async function save(changes) {
     try {
       await api('POST', '/admin/schedule/set', { changes });
       await refresh();
-      toast(done, { action: 'Undo', onAction: async () => {
-        try { await api('POST', '/admin/schedule/set', { changes: before }); toast('Undone'); refresh(); } catch (ex) { toast(ex.message); }
-      } });
     } catch (ex) { toast(ex.message); }
   }
 
