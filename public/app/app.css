@@ -524,3 +524,17 @@ html[data-theme="dark"] .hs .is-alert { background: #3a1a1b; }
 .tm-card legend { font-weight: 700; font-size: .85rem; padding: 0 6px; color: var(--ink-soft); }
 .tm-x { position: absolute; top: 4px; right: 8px; border: 0; background: none; font-size: 1.5rem; line-height: 1; color: var(--ink-soft); padding: 4px 8px; cursor: pointer; }
 .tm-ok { border-bottom: 1px solid var(--line); padding: 10px 0; }
+
+/* Event / overnight boarding: the office's charges */
+.ev-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ev-line { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ev-line .ev-item { grid-column: 1 / -1; }
+.ev-line input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; }
+.ev-cell small { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 2px; }
+.ev-line { align-items: end; }
+.ev-amt, .ev-x { padding-bottom: 10px; }
+.ev-two > .field { min-width: 0; }
+.ev-two input { width: 100%; box-sizing: border-box; min-width: 0; }
+.ev-amt { font-weight: 700; min-width: 70px; text-align: right; }
+.ev-x { border: 0; background: none; font-size: 1.5rem; line-height: 1; padding: 4px 8px; color: var(--muted); cursor: pointer; }
+.ev-total { font-size: 1.05rem; margin: 10px 0 14px; }

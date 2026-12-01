@@ -11,7 +11,7 @@ const { createStore } = require('../lib/store');
 const { createAuth, rateLimit } = require('../lib/auth');
 const { seedStalls, seedDemo, seedReviewAccounts, STALL_SIZE } = require('../lib/ranch-seed');
 const { MAP, SHAPES, AREAS } = require('../lib/ranch-layout');
-const { DOCS, docById, allFields, isShown, fillValues, FILL_PARTS, INSTRUCTOR_FIELDS, INSTRUCTOR_DEFAULTS, tinText } = require('../lib/docs');
+const { DOCS, docById, allFields, isShown, fillValues, FILL_PARTS, INSTRUCTOR_FIELDS, INSTRUCTOR_DEFAULTS, tinText, feeSummary, money, usd, FEE_LINES } = require('../lib/docs');
 const secret = require('../lib/secret');
 const mailer = require('../lib/mailer');
 
@@ -415,11 +415,24 @@ module.exports = function ranchRouter({ dataDir }) {
     const b = req.body || {};
     const doc = docById(b.docId);
     if (!doc) return res.status(400).json({ error: 'Unknown document.' });
-    const input = b.fields && typeof b.fields === 'object' ? b.fields : {};
+    const input = { ...(b.fields && typeof b.fields === 'object' ? b.fields : {}) };
+    // A document the office fills in first (event boarding): its values come from the signing request,
+    // never from the client (the link they were sent, or an open request for their email or account)
+    const viaLink = typeof b.requestId === 'string' ? b.requestId : '';
+    const signerEmailIn = String(input.email || '').trim().toLowerCase();
+    const prepared = doc.prepared ? (db.signRequests.find((q) => q.id === viaLink && q.docId === doc.id && q.status === 'pending')
+      || db.signRequests.find((q) => q.docId === doc.id && q.status === 'pending' && q.preset
+        && ((req.user && q.userId === req.user.id) || (q.email && q.email === signerEmailIn)))) : null;
+    const preset = (prepared && prepared.preset) || {};
+    for (const f of allFields(doc)) {
+      if (f.ranch === 'only') input[f.key] = preset[f.key] || '';
+      else if (f.ranch === 'lock' && preset[f.key]) input[f.key] = preset[f.key];
+    }
     const fields = {};
     const errors = [];
     for (const f of allFields(doc)) {
-      const shown = isShown(f, input);
+      // asked only when the answer it depends on was given (and that one was asked too)
+      const shown = isShown(f, fields);
       const v = shown && typeof input[f.key] === 'string' ? input[f.key].trim().slice(0, f.type === 'textarea' ? 2000 : (f.max || 300)) : '';
       if (f.required && shown && !v) { errors.push(`Fill in “${f.label}”.`); continue; }
       if (!v) continue;
@@ -434,6 +447,8 @@ module.exports = function ranchRouter({ dataDir }) {
       if (f.type === 'email' && !validEmail(v)) errors.push('Check the email address.');
       else if (f.type === 'date' && !isDate(v)) errors.push(`Check the date in “${f.label}”.`);
       else if (f.type === 'choice' && !f.options.includes(v)) errors.push(`Pick an option for “${f.label}”.`);
+      else if (f.type === 'count' && !(/^\d+$/.test(v) && +v >= f.min && +v <= f.max)) errors.push(`“${f.label}”: a number from ${f.min} to ${f.max}.`);
+      else if (f.type === 'count') fields[f.key] = String(+v);
       else fields[f.key] = v;
     }
     // The riding forms carry the instructor and insurance details the office filled in, as they are today
@@ -465,12 +480,11 @@ module.exports = function ranchRouter({ dataDir }) {
       fields, minor: forMinor, guardianName, signerName, typedSignature: typed,
       signatureFile: file, copyKey: sha(key), userId: req.user ? req.user.id : null,
       signedAt: now(), ip: req.ip, userAgent: str(req.headers['user-agent'], 300),
-      countersign: null,
+      countersign: null, ...(prepared ? { requestId: prepared.id, preparedBy: prepared.requestedBy } : {}),
     };
     db.waivers.push(w);
     // Signing fulfills any open request for this document (same account, or same email)
     const signerEmail = String(fields.email || '').toLowerCase();
-    const viaLink = typeof b.requestId === 'string' ? b.requestId : '';
     db.signRequests.filter((q) => q.status === 'pending' && q.docId === doc.id
       && (q.id === viaLink || (req.user && q.userId && q.userId === req.user.id)
         || (q.userId ? (db.users.find((u) => u.id === q.userId) || {}).email === signerEmail : q.email === signerEmail)))
@@ -508,6 +522,12 @@ module.exports = function ranchRouter({ dataDir }) {
     const filledHtml = html.replace(/<span class="blank" data-fill="(\w+)">[^<]*<\/span>/g, (m, k) => {
       // minorSignature: the same person signs the minor part, only when they said a child takes part
       if (k === 'signature' || (k === 'minorSignature' && w.fields.hasMinor === 'Yes')) return sig ? `<img class="sig-inline" alt="Signature of ${e(w.signerName)}" src="data:image/png;base64,${sig}">` : m;
+      if (k === 'feeTable') {
+        const fee = feeSummary(shownFields);
+        if (!fee.lines.length) return m;
+        (FILL_PARTS[k] || []).forEach((x) => shown.add(x));
+        return `<table class="fee-table"><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${fee.lines.map((l) => `<tr><td>${e(l.item)}</td><td>${e(l.qty)}</td><td>${e(usd(l.price))}</td><td>${e(usd(l.total))}</td></tr>`).join('')}<tr><td colspan="3"><strong>Total</strong></td><td><strong>${e(usd(fee.total))}</strong></td></tr></table>`;
+      }
       if (!vals[k]) return m;
       (FILL_PARTS[k] || [k]).forEach((x) => shown.add(x));
       return `<span class="filled">${e(vals[k])}</span>`;
@@ -526,7 +546,7 @@ module.exports = function ranchRouter({ dataDir }) {
       .box strong{font-size:16px}
       h2{font:700 18px Arial,sans-serif;margin:34px 0 8px;border-top:2px solid #111;padding-top:14px}h3{font:700 15px Arial,sans-serif;margin:18px 0 6px}
       table{border-collapse:collapse;width:100%;font-family:Arial,sans-serif;font-size:14px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #ddd;vertical-align:top}th{width:40%;font-weight:normal;color:#555}
-      .doc table td,.doc table th{border:1px solid #ccc}.sig img{max-width:340px;border-bottom:1px solid #111;display:block;margin:6px 0 4px}
+      .doc table td,.doc table th{border:1px solid #ccc}.fee-table th{width:auto;color:#111;font-weight:700}.sig img{max-width:340px;border-bottom:1px solid #111;display:block;margin:6px 0 4px}
       .filled{font:600 15px Arial,sans-serif;border-bottom:1px solid #111;padding:0 4px}.sig-inline{height:56px;max-width:260px;vertical-align:bottom;border-bottom:1px solid #111}
       @media print{.bar{display:none}h2{page-break-before:auto}.sig{page-break-inside:avoid}}</style></head><body>
       <div class="bar" data-own-back><a class="close" href="${forStaff ? '/admin/#/waivers' : '/#/documents'}" onclick="if (history.length > 1) { history.back(); return false; }">&lsaquo; Close</a><button onclick="print()">Print or save as PDF</button><span>Keep a copy for your records.</span></div>
@@ -1298,7 +1318,7 @@ module.exports = function ranchRouter({ dataDir }) {
   // ---- signed waivers
   staff.get('/waivers', (_req, res) => {
     res.json({
-      docs: DOCS.map((d) => ({ id: d.id, title: d.title })),
+      docs: DOCS.map((d) => ({ id: d.id, title: d.title, prepared: !!d.prepared })),
       deleted: db.waivers.filter((w) => w.deletedAt).length,
       waivers: db.waivers.filter((w) => (_req.query.deleted === '1' ? w.deletedAt : !w.deletedAt)).sort((a, b) => b.signedAt.localeCompare(a.signedAt)).map((w) => ({
         id: w.id, docId: w.docId, docTitle: w.docTitle, signedAt: w.signedAt,
@@ -1383,7 +1403,14 @@ module.exports = function ranchRouter({ dataDir }) {
     if (!validEmail(email) && !phone) return res.status(400).json({ error: 'Add an email or a phone number to send it to.' });
     if (email && !validEmail(email)) return res.status(400).json({ error: 'Check the email address.' });
     if (!docIds.length) return res.status(400).json({ error: 'Pick at least one document.' });
-    const reqs = docIds.map((docId) => ({ id: newId(), docId, name, email, phone, note, status: 'pending', requestedBy: req.user.name, requestedById: req.user.id, requestedAt: now(), client: true }));
+    let preset = null;
+    if (b.preset) {
+      const out = presetFrom(b.preset);
+      if (out.error) return res.status(400).json({ error: out.error });
+      preset = out.preset;
+    }
+    const reqs = docIds.map((docId) => ({ id: newId(), docId, name, email, phone, note, status: 'pending', requestedBy: req.user.name, requestedById: req.user.id, requestedAt: now(), client: true,
+      ...(preset && docById(docId).prepared ? { preset } : {}) }));
     db.signRequests.push(...reqs);
     await store.save();
     const links = reqs.map((q) => ({ doc: docById(q.docId).title, url: `${origin(req)}/sign.html?doc=${q.docId}&r=${q.id}` }));
@@ -1403,11 +1430,54 @@ module.exports = function ranchRouter({ dataDir }) {
     res.status(201).json({ links, emailed: !!(mail && mail.ok), emailError: mail && !mail.ok ? mail.error : undefined });
   });
 
+  // What the office filled in on a document it fills in first (event boarding): the stay and the charges
+  function presetFrom(raw) {
+    const doc = DOCS.find((d) => d.prepared);
+    const p = {};
+    for (const f of allFields(doc).filter((x) => x.ranch)) {
+      const v = typeof raw[f.key] === 'string' || typeof raw[f.key] === 'number' ? String(raw[f.key]).trim().slice(0, 200) : '';
+      if (!v) continue;
+      if (f.type === 'choice' && !f.options.includes(v)) return { error: `Pick an option for “${f.label}”.` };
+      if (f.type === 'date' && !isDate(v)) return { error: `Check the date in “${f.label}”.` };
+      if (f.type === 'count' && !(/^\d+$/.test(v) && +v >= f.min && +v <= f.max)) return { error: `${f.label} ${f.min} to ${f.max}.` };
+      p[f.key] = v;
+    }
+    for (let i = 1; i <= FEE_LINES; i++) {
+      const item = p[`fee${i}Item`];
+      if (!item) { delete p[`fee${i}Qty`]; delete p[`fee${i}Price`]; continue; }
+      if (money(p[`fee${i}Qty`]) === null) return { error: `Add how many for “${item}”.` };
+      if (money(p[`fee${i}Price`]) === null) return { error: `Add the price for “${item}”.` };
+    }
+    if (p.arrivalDate && p.departureDate && p.departureDate < p.arrivalDate) return { error: 'The departure date is before the arrival date.' };
+    if (p.deposit && money(p.deposit) === null) return { error: 'Check the deposit amount.' };
+    return { preset: p };
+  }
+
+  // Change what was filled in before the client signs
+  staff.patch('/client-waivers/:id', async (req, res) => {
+    const q = db.signRequests.find((x) => x.id === req.params.id && x.client);
+    if (!q) return res.status(404).json({ error: 'Request not found.' });
+    if (q.status !== 'pending') return res.status(400).json({ error: q.status === 'signed' ? 'Already signed: send a new one instead.' : 'This request was cancelled.' });
+    const b = req.body || {};
+    if (b.preset) {
+      const out = presetFrom(b.preset);
+      if (out.error) return res.status(400).json({ error: out.error });
+      q.preset = out.preset;
+    }
+    if (typeof b.name === 'string' && b.name.trim()) q.name = str(b.name, 100);
+    if (typeof b.email === 'string') { const e = str(b.email, 160).toLowerCase(); if (e && !validEmail(e)) return res.status(400).json({ error: 'Check the email address.' }); q.email = e; }
+    if (typeof b.phone === 'string') q.phone = str(b.phone, 40);
+    q.editedBy = req.user.name; q.editedAt = now();
+    await store.save();
+    res.json({ ok: true, url: `${origin(req)}/sign.html?doc=${q.docId}&r=${q.id}` });
+  });
+
   staff.get('/client-waivers', (req, res) => {
     const mineOnly = (req.user.position || 'office') === 'lessons';
     const list = db.signRequests.filter((q) => q.client && (!mineOnly || q.requestedById === req.user.id))
       .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)).slice(0, 200)
-      .map((q) => ({ id: q.id, doc: (docById(q.docId) || {}).title, name: q.name, email: q.email, phone: q.phone, status: q.status, requestedAt: q.requestedAt, requestedBy: q.requestedBy, signedAt: q.signedAt || null }));
+      .map((q) => ({ id: q.id, docId: q.docId, doc: (docById(q.docId) || {}).title, name: q.name, email: q.email, phone: q.phone, status: q.status, requestedAt: q.requestedAt, requestedBy: q.requestedBy, signedAt: q.signedAt || null,
+        preset: q.preset || null, total: q.preset ? feeSummary(q.preset).total : null, url: `${origin(req)}/sign.html?doc=${q.docId}&r=${q.id}` }));
     res.json({ requests: list, email: mailer.configured() });
   });
 
@@ -1416,7 +1486,7 @@ module.exports = function ranchRouter({ dataDir }) {
     const q = db.signRequests.find((x) => x.id === req.params.id && x.status === 'pending');
     if (!q) return res.status(404).json({ error: 'This request was already signed or cancelled.' });
     const u = q.userId ? db.users.find((x) => x.id === q.userId) : null;
-    res.json({ docId: q.docId, name: u ? u.name : q.name, email: u ? u.email : q.email, phone: u ? u.phone : q.phone });
+    res.json({ docId: q.docId, name: u ? u.name : q.name, email: u ? u.email : q.email, phone: u ? u.phone : q.phone, preset: q.preset || null, by: q.requestedBy });
   });
 
   // ---- stall board: monthly boarders, nightly stays, the stall assistant

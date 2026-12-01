@@ -250,6 +250,7 @@
     if ((m = h.match(/^#\/horse\/([\w-]+)\/health/))) return horseView(m[1], 'health');
     if ((m = h.match(/^#\/horse\/([\w-]+)/))) return horseView(m[1]);
     if (h.startsWith('#/health')) return healthListView();
+    if (h.startsWith('#/prepare-event')) { history.replaceState(null, '', '#/home'); homeView(); return eventPrepSheet(); }
     if (h.startsWith('#/add-team')) { history.replaceState(null, '', '#/home'); homeView(); return addTeamSheet(); }
     if (h.startsWith('#/invite-boarder')) {
       const horse = (h.match(/[?&]horse=([\w-]+)/) || [])[1] || '';
@@ -433,7 +434,9 @@
         body += feature({ href: '/admin/#/bookings', icon: 'cal', title: 'Bookings', sub: h.pendingBookings ? `${h.pendingBookings} waiting for you` : 'Nothing waiting', badge: h.pendingBookings || '' });
         if (p === 'office') body += feature({ href: '/admin/#/waivers', icon: 'doc', title: 'Waivers', sub: h.waiversToCountersign ? `${h.waiversToCountersign} to countersign` : 'All countersigned', badge: h.waiversToCountersign || '' });
         body += feature({ href: '/admin/#/hours', icon: 'clock', title: 'Hours', sub: h.onClock.length ? `On the clock: ${h.onClock.join(', ')}` : 'Nobody on the clock' });
+        body += feature({ act: 'event-prep', icon: 'stall', title: 'Event / overnight boarding', sub: 'Fill in the stay and the charges, then send the agreement' });
         body += feature({ act: 'client-waivers', icon: 'pen', title: 'Send waivers to a client', sub: 'For lessons and visitors without an account' });
+        body += feature({ href: '#/sent', icon: 'doc', title: 'Sent to sign', sub: 'Who signed, who still needs to; change event charges' });
         body += feature({ act: 'instructor', icon: 'doc', title: 'Instructor and insurance', sub: 'What the riding waivers show in that box' });
         body += `<p class="section-label">Dashboard</p><div class="tiles">${tile('/admin/#/pricing', 'money', 'Pricing')}${tile('/admin/#/horses', 'horse', 'Horses')}${tile('/admin/#/people', 'people', 'People')}
           ${tile('/admin/#/stalls', 'stall', 'Stalls')}${tile('/stalls.html', 'map', 'Ranch map')}${tile('/home.html', 'globe', 'Website')}</div>`;
@@ -1183,7 +1186,7 @@
     const rq = $('#req-sign');
     if (rq) rq.onclick = () => openSheet(`<h2>Request a signature</h2><p class="muted">They get a card in this chat with a Sign button, and it shows in their Documents.</p>
       <form id="rq" novalidate style="margin-top:12px">
-        ${[['boarding', 'Boarding Agreement'], ['event', 'Event / Overnight Boarding Agreement - Winning Ranch'], ['participant', 'Adult Participant Waiver - Instructor Shelby'], ['minor', 'Minor Liability Waiver - Instructor Shelby'], ['parent', 'Parent Guardian Liability Waiver - Winning Ranch']].map(([v, t]) => `<label class="pick"><input type="checkbox" value="${v}"> ${t}</label>`).join('')}
+        ${[['boarding', 'Boarding Agreement'], ['participant', 'Adult Participant Waiver - Instructor Shelby'], ['minor', 'Minor Liability Waiver - Instructor Shelby'], ['parent', 'Parent Guardian Liability Waiver - Winning Ranch']].map(([v, t]) => `<label class="pick"><input type="checkbox" value="${v}"> ${t}</label>`).join('')}
         <div class="field" style="margin-top:10px"><label for="rq-n">Note (optional)</label><input id="rq-n" placeholder="Before Saturday, please"></div>
         <button class="btn btn--red btn--big" type="submit">Send request</button><p class="err" id="rq-err"></p></form>`, (sheet) => {
       $('#rq', sheet).onsubmit = async (e) => {
@@ -1485,13 +1488,138 @@
     });
   }
 
+  // ------------------------------------------------------------------ event / overnight boarding (Randy and Jenna, Dec 1)
+  // The office fills in the stay and the charges first; the client's link has them filled in and locked,
+  // so nobody can change the price before signing. `edit` = a request from "Waivers you sent" to change.
+  const FEE_ITEMS = ['Boarding, per horse per day', 'Trailer parking, per day', 'RV parking, per day', 'Dry camping, per day', 'RV hookup, per day', 'Shavings, per bag', 'Hay, per bale'];
+  const feeMoney = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
+  const feeUsd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function eventPrepSheet(edit) {
+    const p = (edit && edit.preset) || {};
+    let prices = {};
+    try { prices = JSON.parse(localStorage.getItem('wr-fee-prices') || '{}'); } catch (_) {}
+    const lines = [];
+    for (let i = 1; i <= 10; i++) if (p[`fee${i}Item`]) lines.push({ item: p[`fee${i}Item`], qty: p[`fee${i}Qty`] || '', price: p[`fee${i}Price`] || '' });
+    if (!lines.length) lines.push({ item: FEE_ITEMS[0], qty: '', price: prices[FEE_ITEMS[0]] || '' });
+    const line = (l) => `<div class="ev-line"><input class="ev-item" list="ev-items" value="${esc(l.item)}" placeholder="Charge, like Trailer parking, per day" aria-label="Charge">
+      <label class="ev-cell"><small>How many</small><input class="ev-qty" inputmode="decimal" value="${esc(l.qty)}"></label><label class="ev-cell"><small>$ each</small><input class="ev-price" inputmode="decimal" value="${esc(l.price)}"></label>
+      <span class="ev-amt"></span><button type="button" class="ev-x" aria-label="Remove this charge">&times;</button></div>`;
+    const v = (k) => esc(p[k] || '');
+    openSheet(`<h2>${edit ? 'Change the event boarding' : 'Event / overnight boarding'}</h2>
+      <p class="muted">Fill in the stay and the charges. The client gets a link with these filled in and locked, adds their horses and signs.</p>
+      <form id="ev" novalidate style="margin-top:12px">
+        <div class="field"><label for="ev-n">Client name</label><input id="ev-n" autocomplete="off" autocapitalize="words" value="${esc(edit ? edit.name || '' : '')}"></div>
+        <div class="field"><label for="ev-e">Email (they get the link)</label><input id="ev-e" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" value="${esc(edit ? edit.email || '' : '')}"></div>
+        <div class="field"><label for="ev-p">Phone (to text the link)</label><input id="ev-p" type="tel" autocomplete="off" value="${esc(edit ? edit.phone || '' : '')}"></div>
+        <p class="section-label">The stay</p>
+        <div class="seg3" role="radiogroup" aria-label="Boarding type">${[['Event boarding', 'Event'], ['Overnight boarding', 'Overnight'], ['Other short-term stay', 'Other']].map(([val, t]) => `<label><input type="radio" name="ev-type" value="${val}"${(p.stayType || 'Event boarding') === val ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>
+        <div class="field"><label for="ev-r">Event / reason for the stay</label><input id="ev-r" value="${v('reason')}"></div>
+        <div class="ev-two"><div class="field"><label for="ev-a">Arrival</label><input id="ev-a" type="date" value="${v('arrivalDate')}"></div>
+          <div class="field"><label for="ev-d">Departure</label><input id="ev-d" type="date" value="${v('departureDate')}"></div></div>
+        <p class="muted" id="ev-days"></p>
+        <div class="field"><label for="ev-h">How many horses?</label><input id="ev-h" type="number" inputmode="numeric" min="1" max="10" value="${v('horseCount')}"></div>
+        <p class="section-label">Charges</p>
+        <datalist id="ev-items">${FEE_ITEMS.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+        <div id="ev-lines">${lines.map(line).join('')}</div>
+        <button class="btn" type="button" id="ev-add">+ Add a charge</button>
+        <p class="ev-total" id="ev-total"></p>
+        <div class="ev-two"><div class="field"><label for="ev-dep">Deposit ($)</label><input id="ev-dep" inputmode="decimal" value="${v('deposit')}" placeholder="0"></div>
+          <div class="field"><label for="ev-depd">Deposit due</label><input id="ev-depd" value="${v('depositDue')}" placeholder="When they book"></div></div>
+        <div class="field"><label for="ev-bd">The balance is due</label><select id="ev-bd">${['before arrival', 'at check-in', 'by a set date'].map((x) => `<option${(p.balanceDue || 'at check-in') === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="field" id="ev-by-f"><label for="ev-by">Due by</label><input id="ev-by" value="${v('balanceBy')}" placeholder="Dec 5"></div>
+        <div class="field"><label for="ev-pm">Payment method</label><input id="ev-pm" value="${v('payMethod')}" placeholder="Card, Zelle, cash"></div>
+        ${edit ? '' : '<div class="field"><label for="ev-note">Note in the email (optional)</label><input id="ev-note" placeholder="See you Friday"></div>'}
+        <button class="btn btn--red btn--big" type="submit">${edit ? 'Save the changes' : 'Create the link'}</button><p class="err" id="ev-err"></p></form>
+      <div id="ev-done"></div>`, (sheet) => {
+      const q = (x) => $(x, sheet);
+      const days = () => {
+        const a = q('#ev-a').value, d = q('#ev-d').value;
+        if (!a || !d || d < a) return 0;
+        return Math.round((Date.parse(d) - Date.parse(a)) / 864e5) + 1;
+      };
+      const recalc = () => {
+        const n = days();
+        q('#ev-days').textContent = n ? `${n} day${n === 1 ? '' : 's'}, counting the arrival and departure days` : '';
+        q('#ev-by-f').hidden = q('#ev-bd').value !== 'by a set date';
+        let total = 0;
+        sheet.querySelectorAll('.ev-line').forEach((row) => {
+          const qty = feeMoney(row.querySelector('.ev-qty').value), price = feeMoney(row.querySelector('.ev-price').value);
+          const amt = qty !== null && price !== null && row.querySelector('.ev-item').value.trim() ? Math.round(qty * price * 100) / 100 : null;
+          row.querySelector('.ev-amt').textContent = amt === null ? '' : feeUsd(amt);
+          total += amt || 0;
+        });
+        const dep = feeMoney(q('#ev-dep').value) || 0;
+        q('#ev-total').innerHTML = `Total <b>${feeUsd(total)}</b>${dep ? ` &middot; balance after the deposit ${feeUsd(Math.max(0, total - dep))}` : ''}`;
+      };
+      // Picking a charge fills in last time's price, and how many (horses × days, or days) when that's still empty
+      const suggest = (row) => {
+        const item = row.querySelector('.ev-item').value.trim();
+        const price = row.querySelector('.ev-price'), qty = row.querySelector('.ev-qty');
+        if (!price.value && prices[item]) price.value = prices[item];
+        const n = days(), horses = parseInt(q('#ev-h').value, 10) || 0;
+        if (!qty.value && n && /per horse per day/i.test(item) && horses) qty.value = String(n * horses);
+        else if (!qty.value && n && /per day/i.test(item) && !/per horse/i.test(item)) qty.value = String(n);
+      };
+      sheet.querySelectorAll('.ev-line').forEach(suggest);
+      recalc();
+      q('#ev').addEventListener('input', recalc);
+      q('#ev').addEventListener('change', (e) => {
+        if (e.target.matches('.ev-item')) suggest(e.target.closest('.ev-line'));
+        if (e.target.matches('#ev-a, #ev-d, #ev-h')) sheet.querySelectorAll('.ev-line').forEach(suggest);
+        recalc();
+      });
+      q('#ev-add').onclick = () => { q('#ev-lines').insertAdjacentHTML('beforeend', line({ item: '', qty: '', price: '' })); const all = sheet.querySelectorAll('.ev-item'); all[all.length - 1].focus(); };
+      q('#ev-lines').addEventListener('click', (e) => { const x = e.target.closest('.ev-x'); if (x) { x.closest('.ev-line').remove(); recalc(); } });
+      q('#ev').onsubmit = async (e) => {
+        e.preventDefault();
+        const err = q('#ev-err'); err.textContent = '';
+        const preset = {
+          stayType: (sheet.querySelector('[name="ev-type"]:checked') || {}).value || '', reason: q('#ev-r').value.trim(),
+          arrivalDate: q('#ev-a').value, departureDate: q('#ev-d').value, horseCount: q('#ev-h').value.trim(),
+          deposit: q('#ev-dep').value.trim(), depositDue: q('#ev-depd').value.trim(), balanceDue: q('#ev-bd').value,
+          balanceBy: q('#ev-bd').value === 'by a set date' ? q('#ev-by').value.trim() : '', payMethod: q('#ev-pm').value.trim(),
+        };
+        let i = 0;
+        for (const row of sheet.querySelectorAll('.ev-line')) {
+          const item = row.querySelector('.ev-item').value.trim();
+          if (!item) continue;
+          i += 1;
+          preset[`fee${i}Item`] = item; preset[`fee${i}Qty`] = row.querySelector('.ev-qty').value.trim(); preset[`fee${i}Price`] = row.querySelector('.ev-price').value.trim();
+          if (feeMoney(preset[`fee${i}Price`]) !== null) prices[item] = preset[`fee${i}Price`];
+        }
+        if (i > 10) { err.textContent = 'Up to 10 charges.'; return; }
+        const body = { name: q('#ev-n').value.trim(), email: q('#ev-e').value.trim(), phone: q('#ev-p').value.trim(), preset };
+        if (!body.name) { err.textContent = 'Add the client’s name.'; return; }
+        if (!preset.arrivalDate || !preset.departureDate) { err.textContent = 'Add the arrival and departure dates.'; return; }
+        try { localStorage.setItem('wr-fee-prices', JSON.stringify(prices)); } catch (_) {}
+        try {
+          let url, emailed = false, emailError;
+          if (edit) {
+            url = (await api('PATCH', `/admin/client-waivers/${edit.id}`, body)).url;
+          } else {
+            const r = await api('POST', '/admin/client-waivers', { ...body, note: q('#ev-note').value, docIds: ['event'] });
+            url = r.links[0].url; emailed = r.emailed; emailError = r.emailError;
+          }
+          const text = `Hi ${body.name.split(' ')[0]}, here is your Event / Overnight Boarding Agreement with Winning Ranch. Please fill it out and sign before you arrive: ${url}`;
+          q('#ev').hidden = true;
+          q('#ev-done').innerHTML = `<p class="ok-line">${edit ? 'Saved. The same link now shows the new details.' : emailed ? `Emailed to ${esc(body.email)}.` : body.email ? `The email didn&rsquo;t go out (${esc(emailError || 'email not set up')}). Text the link instead.` : 'Ready to text.'}</p>
+            ${body.phone ? `<a class="btn btn--red btn--big" href="sms:${esc(body.phone)}?&body=${encodeURIComponent(text)}">Text the link</a>` : ''}
+            <button class="btn" type="button" id="ev-copy" style="margin-top:8px">Copy the link</button>
+            <a class="btn" href="${esc(url)}" target="_blank" rel="noopener" style="margin-top:8px">See what the client sees</a>`;
+          q('#ev-copy').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('Link copied'); } catch (_) { toast('Couldn’t copy'); } };
+        } catch (ex) { err.textContent = ex.message; }
+      };
+    });
+  }
+
   function clientWaiverSheet() {
     openSheet(`<h2>Send waivers</h2><p class="muted">The client gets an email with a button for each document. You can also text the links.</p>
       <form id="cw" novalidate style="margin-top:12px">
         <div class="field"><label for="cw-n">Client name</label><input id="cw-n" autocomplete="off"></div>
         <div class="field"><label for="cw-e">Email</label><input id="cw-e" type="email" autocomplete="off"></div>
         <div class="field"><label for="cw-p">Phone (to text the links)</label><input id="cw-p" type="tel" autocomplete="off"></div>
-        ${[['participant', 'Adult Participant Waiver - Instructor Shelby (18 and over)', true], ['minor', 'Minor Liability Waiver - Instructor Shelby (under 18, a parent signs)', false], ['parent', 'Parent Guardian Liability Waiver - Winning Ranch (under 18, a parent signs)', false], ['boarding', 'Boarding Agreement', false], ['event', 'Event / Overnight Boarding Agreement - Winning Ranch', false]].map(([v, t, on]) => `<label class="pick"><input type="checkbox" value="${v}"${on ? ' checked' : ''}> ${t}</label>`).join('')}
+        ${[['participant', 'Adult Participant Waiver - Instructor Shelby (18 and over)', true], ['minor', 'Minor Liability Waiver - Instructor Shelby (under 18, a parent signs)', false], ['parent', 'Parent Guardian Liability Waiver - Winning Ranch (under 18, a parent signs)', false], ['boarding', 'Boarding Agreement', false]].map(([v, t, on]) => `<label class="pick"><input type="checkbox" value="${v}"${on ? ' checked' : ''}> ${t}</label>`).join('')}
+        ${pos() !== 'lessons' ? '<p class="muted" style="margin:8px 0 0">Event or overnight boarding? <a href="#/prepare-event" class="textlink">Fill in the stay and the charges first</a>.</p>' : ''}
         <div class="field" style="margin-top:10px"><label for="cw-note">Note (optional)</label><input id="cw-note" placeholder="See you Saturday at 9"></div>
         <button class="btn btn--red btn--big" type="submit">Send</button><p class="err" id="cw-err"></p></form><div id="cw-done"></div>`, (sheet) => {
       $('#cw', sheet).onsubmit = async (e) => {
@@ -1514,10 +1642,13 @@
   async function sentView() {
     view.innerHTML = '<div class="wrap"><p class="muted">Loading…</p></div>';
     const { requests } = await api('GET', '/admin/client-waivers');
+    S.sent = requests;
     view.innerHTML = `<div class="wrap"><a class="back" href="#/home">&lsaquo; Home</a><div class="msgs-head"><h1 style="font-size:1.8rem">Waivers you sent</h1><button class="req-btn" type="button" data-act="client-waivers">+ Send</button></div>
       ${requests.length ? requests.map((q) => `<article class="doc-card ${q.status === 'signed' ? 'signed' : 'requested'}"><div class="doc-card__top"><span class="feature__ic">${ic('pen')}</span>
         <div><h3>${esc(q.name)}</h3><p>${esc(q.doc)}: ${q.status === 'signed' ? `<b class="ok">signed ${esc(ago(q.signedAt))}</b>` : q.status === 'cancelled' ? 'cancelled' : `waiting, sent ${esc(ago(q.requestedAt))}`}</p>
-        <p>${esc([q.email, q.phone].filter(Boolean).join(', '))}${pos() !== 'lessons' ? ` &middot; by ${esc(q.requestedBy)}` : ''}</p></div></div></article>`).join('')
+        <p>${esc([q.email, q.phone].filter(Boolean).join(', '))}${pos() !== 'lessons' ? ` &middot; by ${esc(q.requestedBy)}` : ''}</p>
+        ${q.preset ? `<p>${esc([q.preset.arrivalDate, q.preset.departureDate].filter(Boolean).join(' to '))}${q.total ? ` &middot; total $${esc(q.total.toFixed(2))}` : ''}</p>` : ''}</div></div>
+        ${q.preset && q.status === 'pending' ? `<div class="doc-card__actions"><button class="btn" type="button" data-act="event-edit" data-id="${esc(q.id)}">Change the details</button><a class="btn" href="${esc(q.url)}" target="_blank" rel="noopener">Open the link</a></div>` : ''}</article>`).join('')
         : '<div class="empty">Nothing sent yet. Tap Send to email a client their waivers.</div>'}</div>`;
   }
 
@@ -1629,7 +1760,7 @@
     const full = e.target.closest('[data-full]');
     if (full) { const lb = $('#lightbox'); $('img', lb).src = full.dataset.full; lb.showModal(); return; }
     const a = e.target.closest('[data-act]');
-    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else if (a.dataset.act === 'add-team') addTeamSheet(); else shiftAct(a.dataset.act, a); }
+    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else if (a.dataset.act === 'add-team') addTeamSheet(); else if (a.dataset.act === 'event-prep') eventPrepSheet(); else if (a.dataset.act === 'event-edit') eventPrepSheet((S.sent || []).find((x) => x.id === a.dataset.id)); else shiftAct(a.dataset.act, a); }
   });
   $('#lightbox').onclick = () => $('#lightbox').close();
   $('#fab').onclick = () => postSheet();

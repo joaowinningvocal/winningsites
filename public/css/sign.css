@@ -74,3 +74,16 @@
 .appbar span { font-family: var(--display); }
 /* Blanks in the document show what's typed in the form */
 .reader .filled { font-family: Arial, sans-serif; font-weight: 600; background: rgba(204, 35, 42, .08); border-bottom: 1px solid currentColor; padding: 0 3px; }
+
+/* Event boarding: what the office filled in before sending the link */
+.by-ranch { display: block; margin-top: 4px; font-size: .82rem; color: var(--muted, #6b6b6b); }
+input[readonly] { background: #f3f0ea; color: #333; }
+.fee-table { border-collapse: collapse; width: 100%; margin: 8px 0; font-family: inherit; font-size: .92rem; }
+.fee-table th, .fee-table td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+.fee-table td:nth-child(n+2), .fee-table th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.fees-line { margin: 6px 0 0; font-weight: 600; }
+.reader .fees { margin: 6px 0 12px; }
+
+/* iPhone: date boxes were wider than the other fields */
+.field input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; display: block; }
+.field input[type="date"]::-webkit-date-and-time-value { text-align: left; }

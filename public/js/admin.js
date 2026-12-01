@@ -565,8 +565,9 @@
           <p class="muted">Text or email it so people sign before they arrive. It opens the document ready to sign.</p>
           <div class="cards">${docs.map((d) => `
             <div class="card link-row"><strong>${esc(d.title)}</strong>
-              <div class="btn-row"><button class="btn btn--sm btn--red" type="button" data-copy-link="${esc(signBase + d.id)}">Copy link</button>
-              <a class="btn btn--sm btn--ghost" href="sms:?&body=${encodeURIComponent(`Please sign the ${d.title} before you arrive: ${signBase + d.id}`)}">Text it</a></div></div>`).join('')}</div>
+              ${d.prepared ? `<div class="btn-row"><a class="btn btn--sm btn--red" href="/#/prepare-event">Fill in the charges and send</a><a class="btn btn--sm btn--ghost" href="/#/sent">Sent ones</a></div>`
+                : `<div class="btn-row"><button class="btn btn--sm btn--red" type="button" data-copy-link="${esc(signBase + d.id)}">Copy link</button>
+              <a class="btn btn--sm btn--ghost" href="sms:?&body=${encodeURIComponent(`Please sign the ${d.title} before you arrive: ${signBase + d.id}`)}">Text it</a></div>`}</div>`).join('')}</div>
         </section>
         <h2>Signed</h2>
         <div class="toolbar-row">

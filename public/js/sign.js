@@ -20,23 +20,46 @@
   const CHECKBOXES = { iConfirmed: ['Yes', 'No'], photo: ['I consent', 'I do not consent'], w9Class: W9_CLASSES, w9TinType: ['Social Security number', 'Employer identification number'] };
   // the event boarding agreement's check boxes take their options from the form (render adds them)
   const EVENT_BOXES = ['stayType', 'rateBasis', 'balanceDue', 'surgery', 'activity'];
-  // Dates a person types read the way they would on paper: 04/12/1990 (same list as fillValues in lib/docs.js)
-  const DATE_KEYS = ['dob', 'arrivalDate', 'departureDate', 'minorDob', 'minor2Dob'];
+  const MINOR_KEYS = ['minor', 'minor2', 'minor3', 'minor4', 'minor5', 'minor6'];
+  const HORSE_NAME_KEYS = ['horseName', 'h2Name', 'h3Name', 'h4Name', 'h5Name', 'h6Name', 'h7Name', 'h8Name', 'h9Name', 'h10Name'];
+  // Dates a person types read the way they would on paper: 04/12/1990 (same list as DATE_KEYS in lib/docs.js)
+  const DATE_KEYS = ['dob', 'arrivalDate', 'departureDate', ...MINOR_KEYS.map((k) => k + 'Dob')];
+  const money = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
+  const usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // The itemized charges the office filled in (same as feeSummary in lib/docs.js)
+  function feeSummary(f) {
+    const lines = [];
+    for (let i = 1; i <= 10; i++) {
+      const item = String(f[`fee${i}Item`] || '').trim(), qty = money(f[`fee${i}Qty`]), price = money(f[`fee${i}Price`]);
+      if (item && qty !== null && price !== null) lines.push({ item, qty, price, total: Math.round(qty * price * 100) / 100 });
+    }
+    const total = Math.round(lines.reduce((x, l) => x + l.total, 0) * 100) / 100;
+    const deposit = money(f.deposit) || 0;
+    return { lines, total, deposit, balance: Math.max(0, Math.round((total - deposit) * 100) / 100) };
+  }
+  const feeTableHtml = (fee) => `<table class="fee-table"><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${fee.lines.map((l) => `<tr><td>${esc(l.item)}</td><td>${esc(l.qty)}</td><td>${esc(usd(l.price))}</td><td>${esc(usd(l.total))}</td></tr>`).join('')}<tr><td colspan="3"><strong>Total</strong></td><td><strong>${esc(usd(fee.total))}</strong></td></tr></table>`;
   // The combined blanks of the event boarding agreement (same as eventFills in lib/docs.js)
   function eventFills(f, boxes, date) {
     const d = (k) => boxes[k] || f[k] || '';
-    const when = (a, b) => [d(a), f[b]].filter(Boolean).join(', ');
+    const when = (x, y) => [d(x), f[y]].filter(Boolean).join(', ');
     const minor = f.hasMinor === 'Yes';
+    const kids = minor ? MINOR_KEYS.filter((k) => f[k + 'Name']) : [];
+    const fee = feeSummary(f);
+    const anyFee = fee.lines.length > 0;
     return {
       arrivalWhen: when('arrivalDate', 'arrivalTime'), departureWhen: when('departureDate', 'departureTime'),
-      horseNames: [f.horseName, f.h2Name, f.h3Name].filter(Boolean).join(', '),
+      horseNames: HORSE_NAME_KEYS.map((k) => f[k]).filter(Boolean).join(', '),
       arenaDates: f.arenaDates || (f.arrivalDate && f.departureDate ? `${d('arrivalDate')} to ${d('departureDate')}` : ''),
-      minorNames: minor ? [f.minorName, f.minor2Name].filter(Boolean).join(', ') : f.hasMinor === 'No' ? 'Not applicable: no participant under 18' : '',
-      minorDobs: minor ? [d('minorDob'), d('minor2Dob')].filter(Boolean).join(', ') : '',
+      minorNames: minor ? kids.map((k) => f[k + 'Name']).join('; ') : f.hasMinor === 'No' ? 'Not applicable: no participant under 18' : '',
+      minorDobs: kids.map((k) => d(k + 'Dob')).filter(Boolean).join('; '),
+      minorAcks: kids.map((k) => f[k + 'Ack']).filter(Boolean).join('; '),
       minorGuardian: minor ? f.name : '', minorGuardianPhone: minor ? f.cell : '',
-      minorDate: minor ? date : '', minorAckDate: minor && f.minorAck ? date : '',
+      minorDate: minor ? date : '', minorAckDate: kids.some((k) => f[k + 'Ack']) ? date : '',
+      feeTotal: anyFee ? usd(fee.total).slice(1) : '', balance: anyFee ? usd(fee.balance).slice(1) : '',
     };
   }
+  // What the office filled in before sending the link (event boarding): shown, not editable
+  let preset = null;
   const showAttrs = (showIf) => (showIf ? ` data-show-if="${esc(showIf[0])}" data-show-val="${esc([].concat(showIf[1]).join('|'))}" hidden` : '');
   // The W-9 number as it reads on the form while typing (the server encrypts it when signed)
   const tinText = (v, type) => {
@@ -100,6 +123,9 @@
       return `<fieldset class="${cls} choice-group"${show}><legend>${esc(f.label)}${opt}</legend>
         ${f.options.map((o, i) => `<label class="choice"><input type="radio" name="${esc(f.key)}" value="${esc(o)}"${i === 0 ? req : ''}><span>${esc(o)}</span></label>`).join('')}</fieldset>`;
     }
+    if (f.type === 'count') {
+      return `<div class="${cls}"${show}><label for="${id}">${esc(f.label)}${opt}</label><input id="${id}" name="${esc(f.key)}" type="number" inputmode="numeric" min="${f.min}" max="${f.max}" step="1" placeholder="${f.min} to ${f.max}"${req}></div>`;
+    }
     const type = { email: 'email', tel: 'tel', date: 'date' }[f.type] || 'text';
     if (f.type === 'tin') {
       return `<div class="${cls}"${show}><label for="${id}">${esc(f.label)}${opt}</label><input id="${id}" name="${esc(f.key)}" type="text" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="${esc(f.placeholder || '')}"${req}></div>`;
@@ -112,6 +138,7 @@
   }
 
   function sectionHtml(s, i) {
+    if (s.ranchOnly) return `<section class="fsec" id="fees-box" hidden><h3><span class="num">${i + 2}</span>${esc(s.title)}</h3><p class="muted fsec-note" id="fees-by"></p><div id="fees-sum"></div></section>`;
     const body = `<div class="fgrid">${s.fields.map(fieldHtml).join('')}</div>`;
     if (s.collapsed) return `<details class="fsec"><summary>${esc(s.title)} <small class="opt">optional</small></summary>${body}</details>`;
     return `<section class="fsec"${showAttrs(s.showIf)}><h3><span class="num">${i + 2}</span>${esc(s.title)}${s.optional ? ' <small class="opt">optional</small>' : ''}</h3>${s.note ? `<p class="muted fsec-note">${esc(s.note)}</p>` : ''}${body}
@@ -188,9 +215,10 @@
     const out = {};
     for (const el of f.elements) {
       if (!el.name || el.name.startsWith('__')) continue;
+      if (el.closest('[hidden]')) continue;
       if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; } else out[el.name] = el.value;
     }
-    return out;
+    return preset ? { ...out, ...preset } : out;
   }
   // The document's marked blanks show what's typed in the form (same values as fillValues in lib/docs.js);
   // the signature blank stays a line until the signed copy
@@ -207,8 +235,14 @@
     all.w9BackupText = v.w9Backup === 'Yes' ? 'Item 2 is crossed out: the IRS has notified me that I am currently subject to backup withholding.' : v.w9Backup === 'No' ? 'Item 2 applies (not subject to backup withholding).' : '';
     all.w9ClassDetail = v.w9Class === 'Limited liability company' && v.w9Llc ? `Tax classification: ${String(v.w9Llc).toUpperCase()}` : v.w9Class === 'Other' && v.w9Other ? `Other: ${v.w9Other}` : '';
     for (const [k, opts] of Object.entries(CHECKBOXES)) if (all[k]) all[k] = opts.map((o) => `${o === all[k] ? '☒' : '☐'} ${o}`).join('   ');
+    const fee = feeSummary(all);
     root.querySelectorAll('#reader [data-fill]').forEach((el) => {
       if (el.dataset.line === undefined) el.dataset.line = el.textContent;
+      if (el.dataset.fill === 'feeTable') {
+        if (fee.lines.length) el.innerHTML = feeTableHtml(fee); else el.textContent = el.dataset.line;
+        el.classList.toggle('filled', fee.lines.length > 0);
+        return;
+      }
       const val = el.dataset.fill === 'signature' ? '' : String(all[el.dataset.fill] || '').trim();
       el.textContent = val || el.dataset.line;
       el.classList.toggle('filled', !!val);
@@ -220,7 +254,10 @@
 
   function syncVisibility() {
     const v = values();
-    root.querySelectorAll('[data-show-if]').forEach((el) => { el.hidden = !el.dataset.showVal.split('|').includes(v[el.dataset.showIf] || ''); });
+    for (let pass = 0; pass < 3; pass++) {
+      const now = values();
+      root.querySelectorAll('[data-show-if]').forEach((el) => { el.hidden = !el.dataset.showVal.split('|').includes(now[el.dataset.showIf] || ''); });
+    }
     // sections that open (a second horse) keep the steps numbered 1, 2, 3…
     root.querySelectorAll('#sign-form > .fsec:not([hidden]) > h3 > .num').forEach((el, i) => { el.textContent = i + 1; });
     const minor = $('[name="__minor"]');
@@ -263,6 +300,28 @@
     syncVisibility();
   }
 
+  function applyPreset(p, by) {
+    preset = {};
+    for (const s of doc.sections) for (const f of s.fields) {
+      if (!f.ranch || !p[f.key]) continue;
+      preset[f.key] = p[f.key];
+      root.querySelectorAll(`[name="${CSS.escape(f.key)}"]`).forEach((el) => {
+        if (el.type === 'radio') { el.checked = el.value === p[f.key]; el.disabled = !el.checked; } else { el.value = p[f.key]; el.readOnly = true; }
+        const box = el.closest('.field, fieldset');
+        if (box && !box.querySelector('.by-ranch')) box.insertAdjacentHTML('beforeend', '<small class="by-ranch">Filled in by the ranch</small>');
+      });
+    }
+    const fee = feeSummary(preset);
+    const box = $('#fees-box');
+    if (box && (fee.lines.length || preset.deposit || preset.payMethod)) {
+      box.hidden = false;
+      $('#fees-by').textContent = `Filled in by ${by || 'the ranch'}. Call (305) 409-9656 if something looks off.`;
+      const due = preset.balanceDue === 'by a set date' && preset.balanceBy ? `by ${preset.balanceBy}` : preset.balanceDue || '';
+      $('#fees-sum').innerHTML = (fee.lines.length ? feeTableHtml(fee) : '')
+        + `<p class="fees-line">${fee.deposit ? `Deposit ${esc(usd(fee.deposit))}${preset.depositDue ? `, due ${esc(preset.depositDue)}` : ''}. ` : ''}${fee.lines.length ? `Balance ${esc(usd(fee.balance))}${due ? `, due ${esc(due)}` : ''}.` : ''}${preset.payMethod ? ` Payment: ${esc(preset.payMethod)}.` : ''}</p>`;
+    }
+  }
+
   // Logged in through the app? Fill in what the account already knows
   async function prefillAccount() {
     const reqId = params.get('r');
@@ -271,7 +330,11 @@
       try {
         const q = await (await fetch(API + '/sign-requests/' + encodeURIComponent(reqId))).json();
         const set = (id, v) => { const el = $('#' + id); if (el && !el.value && v) el.value = v; };
-        if (q && q.docId === doc.id) { set(doc.signedByGuardian ? 'f-guardianName' : 'f-name', q.name); set('f-email', q.email); set('f-cell', q.phone); syncVisibility(); }
+        if (q && q.docId === doc.id) {
+          set(doc.signedByGuardian ? 'f-guardianName' : 'f-name', q.name); set('f-email', q.email); set('f-cell', q.phone);
+          if (q.preset && doc.prepared) applyPreset(q.preset, q.by);
+          syncVisibility();
+        }
       } catch (_) { /* link already used: the form still works */ }
     }
     try {
