@@ -177,6 +177,7 @@
     const v = values();
     const cityStateZip = [v.city, [v.state, v.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     const all = { ...ranch, ...v, cityStateZip, fullAddress: [v.street, cityStateZip].filter(Boolean).join(', '),
+      childrenNames: [v.name, v.child2Name, v.child3Name].filter(Boolean).join(', '),
       date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) };
     if (/^\d{4}-\d{2}-\d{2}$/.test(all.dob || '')) { const [y, m, d] = all.dob.split('-'); all.dob = `${m}/${d}/${y}`; }
     all.w9TinShown = tinText(v.w9Tin, v.w9TinType);

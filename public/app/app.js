@@ -1183,7 +1183,7 @@
     const rq = $('#req-sign');
     if (rq) rq.onclick = () => openSheet(`<h2>Request a signature</h2><p class="muted">They get a card in this chat with a Sign button, and it shows in their Documents.</p>
       <form id="rq" novalidate style="margin-top:12px">
-        ${[['boarding', 'Boarding Agreement'], ['participant', 'Adult Participant Waiver - Instructor Shelby'], ['minor', 'Minor Liability Waiver - Instructor Shelby']].map(([v, t]) => `<label class="pick"><input type="checkbox" value="${v}"> ${t}</label>`).join('')}
+        ${[['boarding', 'Boarding Agreement'], ['participant', 'Adult Participant Waiver - Instructor Shelby'], ['minor', 'Minor Liability Waiver - Instructor Shelby'], ['parent', 'Parent Guardian Liability Waiver - Winning Ranch']].map(([v, t]) => `<label class="pick"><input type="checkbox" value="${v}"> ${t}</label>`).join('')}
         <div class="field" style="margin-top:10px"><label for="rq-n">Note (optional)</label><input id="rq-n" placeholder="Before Saturday, please"></div>
         <button class="btn btn--red btn--big" type="submit">Send request</button><p class="err" id="rq-err"></p></form>`, (sheet) => {
       $('#rq', sheet).onsubmit = async (e) => {
@@ -1491,7 +1491,7 @@
         <div class="field"><label for="cw-n">Client name</label><input id="cw-n" autocomplete="off"></div>
         <div class="field"><label for="cw-e">Email</label><input id="cw-e" type="email" autocomplete="off"></div>
         <div class="field"><label for="cw-p">Phone (to text the links)</label><input id="cw-p" type="tel" autocomplete="off"></div>
-        ${[['participant', 'Adult Participant Waiver - Instructor Shelby (18 and over)', true], ['minor', 'Minor Liability Waiver - Instructor Shelby (under 18, a parent signs)', false], ['boarding', 'Boarding agreement', false]].map(([v, t, on]) => `<label class="pick"><input type="checkbox" value="${v}"${on ? ' checked' : ''}> ${t}</label>`).join('')}
+        ${[['participant', 'Adult Participant Waiver - Instructor Shelby (18 and over)', true], ['minor', 'Minor Liability Waiver - Instructor Shelby (under 18, a parent signs)', false], ['parent', 'Parent Guardian Liability Waiver - Winning Ranch (under 18, a parent signs)', false], ['boarding', 'Boarding agreement', false]].map(([v, t, on]) => `<label class="pick"><input type="checkbox" value="${v}"${on ? ' checked' : ''}> ${t}</label>`).join('')}
         <div class="field" style="margin-top:10px"><label for="cw-note">Note (optional)</label><input id="cw-note" placeholder="See you Saturday at 9"></div>
         <button class="btn btn--red btn--big" type="submit">Send</button><p class="err" id="cw-err"></p></form><div id="cw-done"></div>`, (sheet) => {
       $('#cw', sheet).onsubmit = async (e) => {
