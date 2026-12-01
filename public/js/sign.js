@@ -175,16 +175,18 @@
     for (const s of doc.sections) for (const f of s.fields) if (EVENT_BOXES.includes(f.key)) CHECKBOXES[f.key] = f.options;
     document.title = `${doc.title} | Winning Ranch`;
     $('#doc-title').textContent = doc.title;
-    $('#doc-who').textContent = `${doc.who} About ${doc.minutes} minutes.`;
+    $('#doc-who').textContent = `${doc.who} About ${doc.minutes} minutes. Read the agreement, then scroll down to fill in the boxes and sign.`;
     const n = doc.sections.filter((s) => !s.collapsed).length;
     root.innerHTML = `
       <div class="wrap sign__grid">
         <form id="sign-form" class="sign__form" novalidate>
           <section class="fsec">
             <h3><span class="num">1</span>Read the agreement</h3>
+            <p class="reader__hint">The agreement scrolls inside this box. <strong>The boxes to fill in and sign are below it.</strong> <a class="textlink" href="#form-start" data-to-form>Go to the form &darr;</a></p>
             <div class="reader" id="reader" tabindex="0" aria-label="${esc(doc.title)} text"><p class="muted">Loading the document…</p></div>
             <p class="reader__foot"><a class="textlink" href="docs/${esc(doc.file || doc.id)}.pdf" target="_blank" rel="noopener">Open the original (PDF)</a><span id="read-progress" class="muted"></span></p>
           </section>
+          <span id="form-start" aria-hidden="true"></span>
           ${doc.sections.map((s, i) => sectionHtml(s, i)).join('')}
           <section class="fsec sign-box">
             <h3><span class="num">${n + 2}</span>Sign</h3>
@@ -200,9 +202,11 @@
             <button class="btn btn--red sign__submit" type="submit">Sign ${esc(doc.title.toLowerCase())}</button>
           </section>
         </form>
-      </div>`;
+      </div>
+      <a class="to-form" id="to-form" href="#form-start" data-to-form hidden>Scroll down to fill out the form &darr;</a>`;
 
     pad = SignaturePad($('#pad'));
+    toFormHint();
     $('#pad-clear').addEventListener('click', () => pad.clear());
     $('#sign-date').textContent = 'Date: ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     loadReader();
@@ -213,6 +217,31 @@
     restoreDraft();
     prefillAccount();
     wire();
+  }
+
+  // Phones: the agreement box fills the screen and people didn't see the form under it (Jenna, Dec 1).
+  // A button at the bottom of the screen until they reach the form.
+  function toFormHint() {
+    const pill = $('#to-form');
+    const start = $('#form-start');
+    const go = (e) => {
+      e.preventDefault();
+      const kids = [...start.parentNode.children];
+      const first = kids.slice(kids.indexOf(start) + 1).find((x) => x.matches('.fsec') && !x.hidden);
+      (first || start).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    root.querySelectorAll('[data-to-form]').forEach((a) => a.addEventListener('click', go));
+    let reached = false;
+    const check = () => {
+      if (reached) return;
+      const top = start.getBoundingClientRect().top;
+      if (top < window.innerHeight * 0.7) { reached = true; pill.hidden = true; return; }
+      pill.hidden = false;
+    };
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    $('#reader').addEventListener('scroll', check, { passive: true });
+    check();
   }
 
   async function loadReader() {

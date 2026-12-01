@@ -103,3 +103,17 @@ input[readonly] { background: #f3f0ea; color: #333; }
 .pay-dialog h2 { margin: 0 0 4px; font-size: 1.3rem; }
 .pay-dialog__x { position: absolute; top: 6px; right: 8px; }
 .pay-dialog__x button { border: 0; background: none; font-size: 1.8rem; line-height: 1; padding: 6px 10px; cursor: pointer; }
+
+/* Phones: a smaller agreement box, and a way down to the form (Jenna, Dec 1) */
+.reader__hint { margin: -6px 0 12px; padding: 10px 12px; background: #fff6e0; border-left: 4px solid var(--red, #CC232A); font-size: .98rem; }
+.reader__hint a { white-space: nowrap; }
+#form-start { display: block; height: 0; }
+@media (max-width: 700px) {
+  .reader { max-height: 42vh; padding: 14px 14px; }
+  body.sign-page .quickbar { display: none; }
+}
+.to-form { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 70;
+  background: var(--red, #CC232A); color: #fff; font-weight: 700; text-decoration: none; padding: 14px 22px; border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.3); white-space: nowrap; font-size: 1.02rem; }
+.to-form[hidden] { display: none; }
+.in-app .to-form { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
