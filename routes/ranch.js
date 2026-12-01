@@ -11,7 +11,7 @@ const { createStore } = require('../lib/store');
 const { createAuth, rateLimit } = require('../lib/auth');
 const { seedStalls, seedDemo, seedReviewAccounts, STALL_SIZE } = require('../lib/ranch-seed');
 const { MAP, SHAPES, AREAS } = require('../lib/ranch-layout');
-const { DOCS, docById, allFields, fillValues, FILL_PARTS, INSTRUCTOR_FIELDS, INSTRUCTOR_DEFAULTS, tinText } = require('../lib/docs');
+const { DOCS, docById, allFields, isShown, fillValues, FILL_PARTS, INSTRUCTOR_FIELDS, INSTRUCTOR_DEFAULTS, tinText } = require('../lib/docs');
 const secret = require('../lib/secret');
 const mailer = require('../lib/mailer');
 
@@ -419,7 +419,7 @@ module.exports = function ranchRouter({ dataDir }) {
     const fields = {};
     const errors = [];
     for (const f of allFields(doc)) {
-      const shown = !f.showIf || input[f.showIf[0]] === f.showIf[1];
+      const shown = isShown(f, input);
       const v = shown && typeof input[f.key] === 'string' ? input[f.key].trim().slice(0, f.type === 'textarea' ? 2000 : (f.max || 300)) : '';
       if (f.required && shown && !v) { errors.push(`Fill in “${f.label}”.`); continue; }
       if (!v) continue;
@@ -498,9 +498,16 @@ module.exports = function ranchRouter({ dataDir }) {
     }
     delete shownFields.w9TinLast4;
     const vals = fillValues(shownFields, w.signedAt);
+    // The ranch representative's blanks: filled in once the office countersigns
+    if (w.countersign) {
+      vals.ranchRep = w.countersign.by;
+      vals.ranchSig = `/s/ ${w.countersign.by}, Winning Ranch - Management (countersigned electronically)`;
+      vals.ranchRepDate = new Date(w.countersign.at).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'long', day: 'numeric', year: 'numeric' });
+    }
     const shown = new Set();
     const filledHtml = html.replace(/<span class="blank" data-fill="(\w+)">[^<]*<\/span>/g, (m, k) => {
-      if (k === 'signature') return sig ? `<img class="sig-inline" alt="Signature of ${e(w.signerName)}" src="data:image/png;base64,${sig}">` : m;
+      // minorSignature: the same person signs the minor part, only when they said a child takes part
+      if (k === 'signature' || (k === 'minorSignature' && w.fields.hasMinor === 'Yes')) return sig ? `<img class="sig-inline" alt="Signature of ${e(w.signerName)}" src="data:image/png;base64,${sig}">` : m;
       if (!vals[k]) return m;
       (FILL_PARTS[k] || [k]).forEach((x) => shown.add(x));
       return `<span class="filled">${e(vals[k])}</span>`;

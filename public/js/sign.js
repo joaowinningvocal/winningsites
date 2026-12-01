@@ -18,6 +18,26 @@
   // Blanks that are check boxes on paper (same as CHECKBOXES in lib/docs.js)
   const W9_CLASSES = ['Individual/sole proprietor or single-member LLC', 'C Corporation', 'S Corporation', 'Partnership', 'Trust/estate', 'Limited liability company', 'Other'];
   const CHECKBOXES = { iConfirmed: ['Yes', 'No'], photo: ['I consent', 'I do not consent'], w9Class: W9_CLASSES, w9TinType: ['Social Security number', 'Employer identification number'] };
+  // the event boarding agreement's check boxes take their options from the form (render adds them)
+  const EVENT_BOXES = ['stayType', 'rateBasis', 'balanceDue', 'surgery', 'activity'];
+  // Dates a person types read the way they would on paper: 04/12/1990 (same list as fillValues in lib/docs.js)
+  const DATE_KEYS = ['dob', 'arrivalDate', 'departureDate', 'minorDob', 'minor2Dob'];
+  // The combined blanks of the event boarding agreement (same as eventFills in lib/docs.js)
+  function eventFills(f, boxes, date) {
+    const d = (k) => boxes[k] || f[k] || '';
+    const when = (a, b) => [d(a), f[b]].filter(Boolean).join(', ');
+    const minor = f.hasMinor === 'Yes';
+    return {
+      arrivalWhen: when('arrivalDate', 'arrivalTime'), departureWhen: when('departureDate', 'departureTime'),
+      horseNames: [f.horseName, f.h2Name, f.h3Name].filter(Boolean).join(', '),
+      arenaDates: f.arenaDates || (f.arrivalDate && f.departureDate ? `${d('arrivalDate')} to ${d('departureDate')}` : ''),
+      minorNames: minor ? [f.minorName, f.minor2Name].filter(Boolean).join(', ') : f.hasMinor === 'No' ? 'Not applicable: no participant under 18' : '',
+      minorDobs: minor ? [d('minorDob'), d('minor2Dob')].filter(Boolean).join(', ') : '',
+      minorGuardian: minor ? f.name : '', minorGuardianPhone: minor ? f.cell : '',
+      minorDate: minor ? date : '', minorAckDate: minor && f.minorAck ? date : '',
+    };
+  }
+  const showAttrs = (showIf) => (showIf ? ` data-show-if="${esc(showIf[0])}" data-show-val="${esc([].concat(showIf[1]).join('|'))}" hidden` : '');
   // The W-9 number as it reads on the form while typing (the server encrypts it when signed)
   const tinText = (v, type) => {
     const d = String(v || '').replace(/[^0-9]/g, '');
@@ -75,7 +95,7 @@
     const req = f.required ? ' required' : '';
     const opt = f.required ? '' : ' <small class="opt">optional</small>';
     const cls = `field w-${f.w || 'full'}`;
-    const show = f.showIf ? ` data-show-if="${esc(f.showIf[0])}" data-show-val="${esc(f.showIf[1])}" hidden` : '';
+    const show = showAttrs(f.showIf);
     if (f.type === 'choice') {
       return `<fieldset class="${cls} choice-group"${show}><legend>${esc(f.label)}${opt}</legend>
         ${f.options.map((o, i) => `<label class="choice"><input type="radio" name="${esc(f.key)}" value="${esc(o)}"${i === 0 ? req : ''}><span>${esc(o)}</span></label>`).join('')}</fieldset>`;
@@ -94,7 +114,7 @@
   function sectionHtml(s, i) {
     const body = `<div class="fgrid">${s.fields.map(fieldHtml).join('')}</div>`;
     if (s.collapsed) return `<details class="fsec"><summary>${esc(s.title)} <small class="opt">optional</small></summary>${body}</details>`;
-    return `<section class="fsec"><h3><span class="num">${i + 2}</span>${esc(s.title)}${s.optional ? ' <small class="opt">optional</small>' : ''}</h3>${s.note ? `<p class="muted fsec-note">${esc(s.note)}</p>` : ''}${body}
+    return `<section class="fsec"${showAttrs(s.showIf)}><h3><span class="num">${i + 2}</span>${esc(s.title)}${s.optional ? ' <small class="opt">optional</small>' : ''}</h3>${s.note ? `<p class="muted fsec-note">${esc(s.note)}</p>` : ''}${body}
       ${s.id === 'person' && doc.minor ? `
         <label class="choice minor-toggle"><input type="checkbox" name="__minor"><span>${esc(doc.minor.label)}<small>A parent or guardian fills this out and signs.</small></span></label>
         <div class="fgrid" id="guardian" hidden><div class="field w-full"><label for="f-guardian">Parent or guardian&rsquo;s full legal name</label><input id="f-guardian" name="__guardian" autocomplete="off"></div></div>` : ''}</section>`;
@@ -106,6 +126,7 @@
     doc = docs.find((d) => d.id === docId);
     ranch = (doc && doc.instructor && data.instructor) || {};
     if (!doc) return renderPicker(docs);
+    for (const s of doc.sections) for (const f of s.fields) if (EVENT_BOXES.includes(f.key)) CHECKBOXES[f.key] = f.options;
     document.title = `${doc.title} | Winning Ranch`;
     $('#doc-title').textContent = doc.title;
     $('#doc-who').textContent = `${doc.who} About ${doc.minutes} minutes.`;
@@ -176,10 +197,12 @@
   function fillReader() {
     const v = values();
     const cityStateZip = [v.city, [v.state, v.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-    const all = { ...ranch, ...v, cityStateZip, fullAddress: [v.street, cityStateZip].filter(Boolean).join(', '),
+    const dates = {};
+    for (const k of DATE_KEYS) if (/^\d{4}-\d{2}-\d{2}$/.test(v[k] || '')) { const [y, m, d] = v[k].split('-'); dates[k] = `${m}/${d}/${y}`; }
+    const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    const all = { ...ranch, ...v, ...dates, cityStateZip, fullAddress: [v.street, cityStateZip].filter(Boolean).join(', '),
       childrenNames: [v.name, v.child2Name, v.child3Name].filter(Boolean).join(', '),
-      date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) };
-    if (/^\d{4}-\d{2}-\d{2}$/.test(all.dob || '')) { const [y, m, d] = all.dob.split('-'); all.dob = `${m}/${d}/${y}`; }
+      ...eventFills(v, dates, today), date: today };
     all.w9TinShown = tinText(v.w9Tin, v.w9TinType);
     all.w9BackupText = v.w9Backup === 'Yes' ? 'Item 2 is crossed out: the IRS has notified me that I am currently subject to backup withholding.' : v.w9Backup === 'No' ? 'Item 2 applies (not subject to backup withholding).' : '';
     all.w9ClassDetail = v.w9Class === 'Limited liability company' && v.w9Llc ? `Tax classification: ${String(v.w9Llc).toUpperCase()}` : v.w9Class === 'Other' && v.w9Other ? `Other: ${v.w9Other}` : '';
@@ -197,7 +220,9 @@
 
   function syncVisibility() {
     const v = values();
-    root.querySelectorAll('[data-show-if]').forEach((el) => { el.hidden = v[el.dataset.showIf] !== el.dataset.showVal; });
+    root.querySelectorAll('[data-show-if]').forEach((el) => { el.hidden = !el.dataset.showVal.split('|').includes(v[el.dataset.showIf] || ''); });
+    // sections that open (a second horse) keep the steps numbered 1, 2, 3…
+    root.querySelectorAll('#sign-form > .fsec:not([hidden]) > h3 > .num').forEach((el, i) => { el.textContent = i + 1; });
     const minor = $('[name="__minor"]');
     if (minor) $('#guardian').hidden = !minor.checked;
     const who = signerName();
