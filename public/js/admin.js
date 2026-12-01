@@ -560,6 +560,15 @@
       <div class="wrap">
         <h1>Waivers</h1>
         <p class="muted">Everything signed online, newest first. Open a signed copy to print it or save it as a PDF.</p>
+        <section class="panel" style="margin:14px 0 24px">
+          <h2>Send a signing link</h2>
+          <p class="muted">Text or email it so people sign before they arrive. It opens the document ready to sign.</p>
+          <div class="cards">${docs.map((d) => `
+            <div class="card link-row"><strong>${esc(d.title)}</strong>
+              <div class="btn-row"><button class="btn btn--sm btn--red" type="button" data-copy-link="${esc(signBase + d.id)}">Copy link</button>
+              <a class="btn btn--sm btn--ghost" href="sms:?&body=${encodeURIComponent(`Please sign the ${d.title} before you arrive: ${signBase + d.id}`)}">Text it</a></div></div>`).join('')}</div>
+        </section>
+        <h2>Signed</h2>
         <div class="toolbar-row">
           <input type="search" id="w-q" class="search" placeholder="Search name, email, phone or horse" value="${esc(waiverQuery)}" aria-label="Search waivers">
         </div>
@@ -568,14 +577,6 @@
             : [{ id: 'all', title: 'All' }, ...docs].map((d) => `<button class="chip" data-doc="${d.id}" aria-pressed="${waiverDoc === d.id}">${esc(d.title)} (${count(d.id)})</button>`).join('') + (deleted ? `<button class="chip" data-doc="deleted" aria-pressed="false">Deleted (${deleted})</button>` : '')}
         </div>
         <div class="cards" id="w-list"></div>
-        <section class="panel" style="margin-top:24px">
-          <h2>Send a signing link</h2>
-          <p class="muted">Text or email it so people sign before they arrive. It opens the document ready to sign.</p>
-          <div class="cards">${docs.map((d) => `
-            <div class="card link-row"><strong>${esc(d.title)}</strong>
-              <div class="btn-row"><button class="btn btn--sm btn--red" type="button" data-copy-link="${esc(signBase + d.id)}">Copy link</button>
-              <a class="btn btn--sm btn--ghost" href="sms:?&body=${encodeURIComponent(`Please sign the Winning Ranch ${d.title.toLowerCase()} before you arrive: ${signBase + d.id}`)}">Text it</a></div></div>`).join('')}</div>
-        </section>
       </div>`;
 
     function drawList() {

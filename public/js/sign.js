@@ -116,7 +116,7 @@
           <section class="fsec">
             <h3><span class="num">1</span>Read the agreement</h3>
             <div class="reader" id="reader" tabindex="0" aria-label="${esc(doc.title)} text"><p class="muted">Loading the document…</p></div>
-            <p class="reader__foot"><a class="textlink" href="docs/${esc(doc.id)}.pdf" target="_blank" rel="noopener">Open the original (PDF)</a><span id="read-progress" class="muted"></span></p>
+            <p class="reader__foot"><a class="textlink" href="docs/${esc(doc.file || doc.id)}.pdf" target="_blank" rel="noopener">Open the original (PDF)</a><span id="read-progress" class="muted"></span></p>
           </section>
           ${doc.sections.map((s, i) => sectionHtml(s, i)).join('')}
           <section class="fsec sign-box">
@@ -147,7 +147,7 @@
   async function loadReader() {
     const reader = $('#reader');
     try {
-      const res = await fetch(`docs/${doc.id}.html`);
+      const res = await fetch(`docs/${doc.file || doc.id}.html`);
       reader.innerHTML = res.ok ? await res.text() : '<p>The document didn’t load. Open the PDF below to read it.</p>';
     } catch { reader.innerHTML = '<p>The document didn’t load. Open the PDF below to read it.</p>'; }
     fillReader();
@@ -332,7 +332,7 @@
         <div class="btn-row">
           <a class="btn btn--red" href="${esc(data.copyUrl)}" target="_blank" rel="noopener">Open my signed copy</a>
           ${doc.id === 'boarding' ? `<a class="btn" href="sign.html?doc=boarding${appQ}">Fill one out for another horse</a>` : ''}
-          ${doc.id === 'lesson' ? `<a class="btn" href="sign.html?doc=liability${appQ}">Next: liability waiver</a>` : ''}
+          ${doc.id === 'lesson' || doc.id === 'lessonwr' ? `<a class="btn" href="sign.html?doc=liability${appQ}">Next: Adult Liability Waiver</a>` : ''}
           ${inApp ? '<a class="btn" href="/#/documents">Back to my documents</a>' : '<a class="btn" href="waivers.html">Back to all waivers</a>'}
         </div>
       </div></div>`;

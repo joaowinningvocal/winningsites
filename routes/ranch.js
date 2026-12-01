@@ -453,7 +453,7 @@ module.exports = function ranchRouter({ dataDir }) {
     if (errors.length) return res.status(400).json({ error: errors[0], errors });
 
     // Keep the exact text that was signed, even if the document is edited later
-    const html = docHtml(doc.id);
+    const html = docHtml(doc.file || doc.id);
     const version = hashOf(html);
     if (!db.docVersions[version]) db.docVersions[version] = { docId: doc.id, html, firstSignedAt: now() };
 
@@ -483,7 +483,7 @@ module.exports = function ranchRouter({ dataDir }) {
   // The signed copy: the exact text signed, what they filled in, and the signature
   async function signedCopy(w, { forStaff }) {
     const doc = docById(w.docId);
-    const html = (db.docVersions[w.docVersion] || {}).html || docHtml(w.docId);
+    const html = (db.docVersions[w.docVersion] || {}).html || docHtml((docById(w.docId) || {}).file || w.docId);
     let sig = '';
     try { sig = (await fs.promises.readFile(path.join(uploads, 'private', path.basename(w.signatureFile)))).toString('base64'); } catch (_) {}
     const e = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
