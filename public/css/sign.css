@@ -87,3 +87,19 @@ input[readonly] { background: #f3f0ea; color: #333; }
 /* iPhone: date boxes were wider than the other fields */
 .field input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; display: block; }
 .field input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+
+/* The message under the field it's about */
+.field-err { color: #B3141B; font-weight: 600; margin: 6px 0 0; grid-column: 1 / -1; }
+/* Payment after signing (event boarding) */
+.pay__amt { font: 700 2.2rem/1.1 Georgia, serif; margin: 6px 0 2px; }
+.pay__what { font-weight: 600; margin: 0 0 10px; }
+.pay__btn { display: flex; align-items: center; justify-content: center; width: 100%; text-align: center; margin: 10px 0 0; box-sizing: border-box; min-height: 52px; height: auto; padding-top: 12px; padding-bottom: 12px; }
+.pay-dialog__x button:focus:not(:focus-visible) { outline: none; }
+.pay__small { font-size: .9rem; }
+.pay__zelle { border: 1px solid rgba(14,14,14,.2); padding: 12px 14px; margin: 14px 0 4px; }
+.pay__zelle p { margin: 4px 0 0; }
+.pay-dialog { border: 0; border-top: 6px solid var(--red, #CC232A); padding: 22px 20px 20px; max-width: 440px; width: calc(100% - 32px); box-sizing: border-box; max-height: 90vh; overflow: auto; }
+.pay-dialog::backdrop { background: rgba(0,0,0,.55); }
+.pay-dialog h2 { margin: 0 0 4px; font-size: 1.3rem; }
+.pay-dialog__x { position: absolute; top: 6px; right: 8px; }
+.pay-dialog__x button { border: 0; background: none; font-size: 1.8rem; line-height: 1; padding: 6px 10px; cursor: pointer; }

@@ -263,6 +263,7 @@
     if (h.startsWith('#/checklist')) return checklistView();
     if (h.startsWith('#/documents')) return documentsView();
     if (h.startsWith('#/sent')) return sentView();
+    if (h.startsWith('#/payments')) return paymentsView();
     if (h.startsWith('#/reports')) return reportsView();
     return homeView();
   }
@@ -435,6 +436,7 @@
         if (p === 'office') body += feature({ href: '/admin/#/waivers', icon: 'doc', title: 'Waivers', sub: h.waiversToCountersign ? `${h.waiversToCountersign} to countersign` : 'All countersigned', badge: h.waiversToCountersign || '' });
         body += feature({ href: '/admin/#/hours', icon: 'clock', title: 'Hours', sub: h.onClock.length ? `On the clock: ${h.onClock.join(', ')}` : 'Nobody on the clock' });
         body += feature({ act: 'event-prep', icon: 'stall', title: 'Event / overnight boarding', sub: 'Fill in the stay and the charges, then send the agreement' });
+        body += feature({ href: '#/payments', icon: 'money', title: 'Payments', sub: 'Reminders with Venmo and Zelle; mark what’s paid' });
         body += feature({ act: 'client-waivers', icon: 'pen', title: 'Send waivers to a client', sub: 'For lessons and visitors without an account' });
         body += feature({ href: '#/sent', icon: 'doc', title: 'Sent to sign', sub: 'Who signed, who still needs to; change event charges' });
         body += feature({ act: 'instructor', icon: 'doc', title: 'Instructor and insurance', sub: 'What the riding waivers show in that box' });
@@ -1600,7 +1602,8 @@
             const r = await api('POST', '/admin/client-waivers', { ...body, note: q('#ev-note').value, docIds: ['event'] });
             url = r.links[0].url; emailed = r.emailed; emailError = r.emailError;
           }
-          const text = `Hi ${body.name.split(' ')[0]}, here is your Event / Overnight Boarding Agreement with Winning Ranch. Please fill it out and sign before you arrive: ${url}`;
+          const tot = [...sheet.querySelectorAll('.ev-amt')].reduce((t, x) => t + (feeMoney(x.textContent) || 0), 0);
+          const text = `Hi ${body.name.split(' ')[0]}, here is your Event / Overnight Boarding Agreement with Winning Ranch${tot ? ` (total ${feeUsd(tot)})` : ''}. Please fill it out and sign before you arrive; you can pay with Venmo or Zelle right after: ${url}`;
           q('#ev').hidden = true;
           q('#ev-done').innerHTML = `<p class="ok-line">${edit ? 'Saved. The same link now shows the new details.' : emailed ? `Emailed to ${esc(body.email)}.` : body.email ? `The email didn&rsquo;t go out (${esc(emailError || 'email not set up')}). Text the link instead.` : 'Ready to text.'}</p>
             ${body.phone ? `<a class="btn btn--red btn--big" href="sms:${esc(body.phone)}?&body=${encodeURIComponent(text)}">Text the link</a>` : ''}
@@ -1610,6 +1613,95 @@
         } catch (ex) { err.textContent = ex.message; }
       };
     });
+  }
+
+  // ------------------------------------------------------------------ payments (Randy and Jenna, Dec 1)
+  // Venmo and Zelle: where clients pay. Reminders to boarders with a Pay button. Nothing is charged in the app:
+  // the office marks a payment paid when the money is in.
+  async function payOptionsSheet() {
+    const { options: o } = await api('GET', '/admin/payment-options');
+    openSheet(`<h2>Payment options</h2><p class="muted">What clients see after signing an event boarding agreement and on payment reminders.</p>
+      <form id="po" novalidate style="margin-top:12px">
+        <div class="field"><label for="po-v">Venmo username</label><input id="po-v" value="${esc(o.venmo ? '@' + o.venmo : '')}" placeholder="@WinningRanch" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label for="po-z">Zelle: email or phone</label><input id="po-z" value="${esc(o.zelleTo)}" placeholder="name@winningranch.com" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label for="po-zn">Zelle: name they&rsquo;ll see</label><input id="po-zn" value="${esc(o.zelleName)}" placeholder="WINNING RANCH LLC"></div>
+        <div class="field"><label for="po-o">Anything else (optional)</label><input id="po-o" value="${esc(o.other)}" placeholder="Cash or check at the office"></div>
+        <button class="btn btn--red btn--big" type="submit">Save</button><p class="err" id="po-err"></p></form>`, (sheet) => {
+      $('#po', sheet).onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('PATCH', '/admin/payment-options', { venmo: $('#po-v', sheet).value, zelleTo: $('#po-z', sheet).value, zelleName: $('#po-zn', sheet).value, other: $('#po-o', sheet).value });
+          sheet.close(); toast('Saved');
+        } catch (ex) { $('#po-err', sheet).textContent = ex.message; }
+      };
+    });
+  }
+
+  async function payRemindSheet() {
+    const { users } = await api('GET', '/admin/users');
+    const owners = users.filter((u) => u.role === 'owner' && !u.demo && u.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+    const month = new Date().toLocaleDateString('en-US', { timeZone: TZ, month: 'long' });
+    openSheet(`<h2>Payment reminder</h2><p class="muted">They get an email with a Pay button and a message in their chat. Venmo opens with the amount filled in.</p>
+      <form id="pr" novalidate style="margin-top:12px">
+        <div class="field"><label for="pr-u">Boarder</label><select id="pr-u"><option value="">Pick a boarder</option>${owners.map((u) => `<option value="${u.id}">${esc(u.name)}${u.horses && u.horses.length ? ` (${esc(u.horses.join(', '))})` : ''}</option>`).join('')}<option value="other">Someone else</option></select></div>
+        <div id="pr-other" hidden>
+          <div class="field"><label for="pr-n">Name</label><input id="pr-n" autocapitalize="words"></div>
+          <div class="field"><label for="pr-e">Email</label><input id="pr-e" type="email" inputmode="email" autocapitalize="none" spellcheck="false"></div>
+          <div class="field"><label for="pr-p">Phone (to text it)</label><input id="pr-p" type="tel"></div>
+        </div>
+        <div class="ev-two"><div class="field"><label for="pr-a">Amount ($)</label><input id="pr-a" inputmode="decimal" placeholder="900"></div>
+          <div class="field"><label for="pr-d">Due</label><input id="pr-d" placeholder="Dec 5"></div></div>
+        <div class="field"><label for="pr-l">For</label><input id="pr-l" value="${esc(month)} board"></div>
+        <div class="field"><label for="pr-note">Note (optional)</label><input id="pr-note" placeholder="Thank you!"></div>
+        <button class="btn btn--red btn--big" type="submit">Send the reminder</button><p class="err" id="pr-err"></p></form><div id="pr-done"></div>`, (sheet) => {
+      const q = (x) => $(x, sheet);
+      q('#pr-u').onchange = () => { q('#pr-other').hidden = q('#pr-u').value !== 'other'; };
+      q('#pr').onsubmit = async (e) => {
+        e.preventDefault();
+        const who = q('#pr-u').value;
+        if (!who) { q('#pr-err').textContent = 'Pick the boarder.'; return; }
+        const body = { amount: q('#pr-a').value, due: q('#pr-d').value, label: q('#pr-l').value, note: q('#pr-note').value,
+          ...(who === 'other' ? { name: q('#pr-n').value, email: q('#pr-e').value, phone: q('#pr-p').value } : { userId: who }) };
+        try {
+          const r = await api('POST', '/admin/payments', body);
+          const phone = who === 'other' ? body.phone : (owners.find((u) => u.id === who) || {}).phone;
+          q('#pr').hidden = true;
+          q('#pr-done').innerHTML = `<p class="ok-line">${[r.emailed ? 'Emailed' : r.emailError ? `Email didn&rsquo;t go out (${esc(r.emailError)})` : '', r.messaged ? 'sent in their chat' : ''].filter(Boolean).join(', ') || 'Ready to text'}.</p>
+            ${phone ? `<a class="btn btn--red btn--big" href="sms:${esc(phone)}?&body=${encodeURIComponent(r.sms)}">Text it too</a>` : ''}
+            <button class="btn" type="button" id="pr-copy" style="margin-top:8px">Copy the message</button>
+            <a class="btn" href="#/payments" style="margin-top:8px">See payments</a>`;
+          q('#pr-copy').onclick = async () => { try { await navigator.clipboard.writeText(r.sms); toast('Copied'); } catch (_) { toast('Couldn’t copy'); } };
+        } catch (ex) { q('#pr-err').textContent = ex.message; }
+      };
+    });
+  }
+
+  async function paymentsView() {
+    view.innerHTML = '<div class="wrap"><p class="muted">Loading…</p></div>';
+    const { payments, howToPay } = await api('GET', '/admin/payments');
+    S.payments = payments;
+    const open = payments.filter((p) => p.status === 'open');
+    const card = (p) => `<article class="doc-card ${p.status === 'paid' ? 'signed' : 'requested'}"><div class="doc-card__top"><span class="feature__ic">${ic('money')}</span>
+      <div><h3>${esc(p.amountText)} &middot; ${esc(p.name)}</h3><p>${esc(p.label)}${p.due ? `, due ${esc(p.due)}` : ''}</p>
+      <p>${p.status === 'paid' ? `<b class="ok">Paid</b>, marked by ${esc(p.paidMarkedBy)} ${esc(ago(p.paidAt))}` : `Waiting${p.remindedAt ? `, reminded ${esc(ago(p.remindedAt))}` : `, since ${esc(ago(p.createdAt))}`}`}${p.kind === 'event' ? ' &middot; event boarding' : ''}</p></div></div>
+      <div class="doc-card__actions">${p.status === 'open'
+        ? `<button class="btn btn--red" type="button" data-pay="paid" data-id="${p.id}">Mark paid</button><button class="btn" type="button" data-pay="remind" data-id="${p.id}">Remind again</button><button class="btn" type="button" data-pay="copy" data-id="${p.id}">Copy link</button><button class="btn" type="button" data-pay="cancel" data-id="${p.id}">Cancel</button>`
+        : `<button class="btn" type="button" data-pay="open" data-id="${p.id}">Not paid after all</button>`}</div></article>`;
+    view.innerHTML = `<div class="wrap"><a class="back" href="#/home">&lsaquo; Home</a><div class="msgs-head"><h1 style="font-size:1.8rem">Payments</h1><button class="req-btn" type="button" data-act="pay-remind">+ Reminder</button></div>
+      <p class="muted">${howToPay ? `Clients pay with ${esc(howToPay)}.` : 'Add Venmo and Zelle first.'} <a class="textlink" href="javascript:void 0" data-act="pay-options">Payment options</a></p>
+      ${payments.length ? `<p class="section-label">Waiting <small>${open.length}</small></p>${open.map(card).join('') || '<div class="empty">Nothing waiting.</div>'}
+        ${payments.some((p) => p.status === 'paid') ? `<p class="section-label">Paid</p>${payments.filter((p) => p.status === 'paid').map(card).join('')}` : ''}`
+        : '<div class="empty">No payments yet. Send a reminder, or they show up here when someone signs an event boarding agreement.</div>'}</div>`;
+    view.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = async () => {
+      const p = payments.find((x) => x.id === b.dataset.id);
+      try {
+        if (b.dataset.pay === 'copy') { await navigator.clipboard.writeText(p.url); toast('Link copied'); return; }
+        if (b.dataset.pay === 'remind') { const r = await api('POST', `/admin/payments/${p.id}/remind`); toast(r.emailed || r.messaged ? 'Reminder sent' : 'Nothing to send it to: copy the link'); return paymentsView(); }
+        if (b.dataset.pay === 'cancel' && !confirm(`Cancel ${p.amountText} for ${p.name}?`)) return;
+        await api('PATCH', `/admin/payments/${p.id}`, { status: b.dataset.pay === 'paid' ? 'paid' : b.dataset.pay === 'cancel' ? 'cancelled' : 'open' });
+        paymentsView();
+      } catch (ex) { toast(ex.message); }
+    }; });
   }
 
   function clientWaiverSheet() {
@@ -1760,7 +1852,7 @@
     const full = e.target.closest('[data-full]');
     if (full) { const lb = $('#lightbox'); $('img', lb).src = full.dataset.full; lb.showModal(); return; }
     const a = e.target.closest('[data-act]');
-    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else if (a.dataset.act === 'add-team') addTeamSheet(); else if (a.dataset.act === 'event-prep') eventPrepSheet(); else if (a.dataset.act === 'event-edit') eventPrepSheet((S.sent || []).find((x) => x.id === a.dataset.id)); else shiftAct(a.dataset.act, a); }
+    if (a) { if (a.dataset.act === 'post') postSheet(); else if (a.dataset.act === 'client-waivers') clientWaiverSheet(); else if (a.dataset.act === 'instructor') instructorSheet(); else if (a.dataset.act === 'invite-boarder') inviteBoarderSheet(); else if (a.dataset.act === 'add-team') addTeamSheet(); else if (a.dataset.act === 'event-prep') eventPrepSheet(); else if (a.dataset.act === 'pay-remind') payRemindSheet(); else if (a.dataset.act === 'pay-options') payOptionsSheet(); else if (a.dataset.act === 'event-edit') eventPrepSheet((S.sent || []).find((x) => x.id === a.dataset.id)); else shiftAct(a.dataset.act, a); }
   });
   $('#lightbox').onclick = () => $('#lightbox').close();
   $('#fab').onclick = () => postSheet();

@@ -36,6 +36,9 @@ module.exports = function ranchRouter({ dataDir }) {
     priceLog: [],
     waivers: [],
     signRequests: [],
+    payments: [],
+    payOptions: {},
+    signIssues: [],
     docVersions: {},
     migrations: {},
   });
@@ -185,6 +188,13 @@ module.exports = function ranchRouter({ dataDir }) {
   const now = () => new Date().toISOString();
   const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const money = (v) => (v === null || v === '' || v === undefined ? null : Number.isFinite(+v) && +v >= 0 ? Math.round(+v * 100) / 100 : undefined);
+  // 04/12/1990 (a phone without a date picker) → 1990-04-12
+  const usDate = (v) => {
+    const m = String(v || '').trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+    if (!m) return String(v || '').trim();
+    const y = m[3].length === 2 ? (+m[3] > 30 ? '19' : '20') + m[3] : m[3];
+    return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  };
   const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z'));
   const nights = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
   const dayOffset = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
@@ -321,6 +331,20 @@ module.exports = function ranchRouter({ dataDir }) {
     const out = await chatApiRef.postUpdate(req.user, req.body && req.body.text);
     res.status(out.error ? 400 : 201).json(out);
   });
+  // Where people get stuck signing (Jenna, Dec 1: "people are saying they can't fill the forms out")
+  const signIssue = (entry) => {
+    db.signIssues.push({ at: now(), ...entry });
+    if (db.signIssues.length > 400) db.signIssues.splice(0, db.signIssues.length - 400);
+    console.log(`[sign] ${entry.docId || '?'} ${entry.kind}: ${entry.message}${entry.field ? ` (${entry.field})` : ''} | ${String(entry.ua || '').slice(0, 120)}`);
+    store.save();
+  };
+  r.post('/sign-issues', rateLimit({ limit: 60, windowMs: 60 * 60e3 }), (req, res) => {
+    const b = req.body || {};
+    signIssue({ kind: ['form', 'script', 'send'].includes(b.kind) ? b.kind : 'form', docId: str(b.docId, 30), message: str(b.message, 300), field: str(b.field, 80),
+      request: !!b.request, ua: str(req.headers['user-agent'], 300), ip: req.ip });
+    res.status(204).end();
+  });
+  r.get('/ops/sign-issues', (_req, res) => res.json({ issues: db.signIssues.slice(-200) }));
   r.get('/ops/logs', (req, res) => res.json({ lines: require('../lib/oplog').recent({ limit: Number(req.query.limit) || 200, q: req.query.q }) }));
   r.get('/ops/people', (req, res) => {
     const q = String(req.query.q || '').toLowerCase();
@@ -445,7 +469,8 @@ module.exports = function ranchRouter({ dataDir }) {
         continue;
       }
       if (f.type === 'email' && !validEmail(v)) errors.push('Check the email address.');
-      else if (f.type === 'date' && !isDate(v)) errors.push(`Check the date in “${f.label}”.`);
+      else if (f.type === 'date' && !isDate(usDate(v))) errors.push(`Check the date in “${f.label}”: like 04/12/1990.`);
+      else if (f.type === 'date') fields[f.key] = usDate(v);
       else if (f.type === 'choice' && !f.options.includes(v)) errors.push(`Pick an option for “${f.label}”.`);
       else if (f.type === 'count' && !(/^\d+$/.test(v) && +v >= f.min && +v <= f.max)) errors.push(`“${f.label}”: a number from ${f.min} to ${f.max}.`);
       else if (f.type === 'count') fields[f.key] = String(+v);
@@ -465,7 +490,10 @@ module.exports = function ranchRouter({ dataDir }) {
     if (b.esign !== true) errors.push('Agree to sign electronically.');
     const sig = typeof b.signature === 'string' ? b.signature : '';
     if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(sig) || sig.length > 700000) errors.push('Draw your signature in the box.');
-    if (errors.length) return res.status(400).json({ error: errors[0], errors });
+    if (errors.length) {
+      signIssue({ kind: 'server', docId: doc.id, message: errors.slice(0, 3).join(' / '), request: !!prepared, ua: str(req.headers['user-agent'], 300), ip: req.ip });
+      return res.status(400).json({ error: errors[0], errors });
+    }
 
     // Keep the exact text that was signed, even if the document is edited later
     const html = docHtml(doc.file || doc.id);
@@ -491,7 +519,10 @@ module.exports = function ranchRouter({ dataDir }) {
       .forEach((q) => { q.status = 'signed'; q.waiverId = w.id; q.signedAt = w.signedAt; });
     await store.save();
     notify('waiver', { doc: doc.title, name: fields.name, signer: signerName, email: fields.email, phone: fields.cell, horse: fields.horseName || '', signedAt: w.signedAt });
-    res.status(201).json({ id: w.id, doc: doc.title, signedAt: w.signedAt, copyUrl: `/api/ranch/waivers/${w.id}/copy?k=${key}` });
+    // Event boarding with the office's charges: what to pay now, and how (the pop-up after signing)
+    let pay = null;
+    if (doc.prepared && prepared) { pay = payApi.forEventWaiver(req, w, feeSummary(w.fields), w.fields); if (pay) { w.paymentId = pay.id; await store.save(); } }
+    res.status(201).json({ id: w.id, doc: doc.title, signedAt: w.signedAt, copyUrl: `/api/ranch/waivers/${w.id}/copy?k=${key}`, pay });
   });
 
   // The signed copy: the exact text signed, what they filled in, and the signature
@@ -1421,14 +1452,23 @@ module.exports = function ranchRouter({ dataDir }) {
         subject: `Please sign before your visit to Winning Ranch`,
         html: mailer.layout({
           title: `Hi ${name.split(' ')[0]}`,
-          body: `<p>${req.user.name} from Winning Ranch asked you to sign ${links.length === 1 ? 'this document' : 'these documents'} before you ride:</p>
+          body: `<p>${req.user.name} from Winning Ranch asked you to sign ${links.length === 1 ? 'this document' : 'these documents'} before you ${preset ? 'arrive' : 'ride'}:</p>
             ${links.map((l) => `<p style="margin:14px 0"><a href="${l.url}" style="background:#CC232A;color:#fff;text-decoration:none;font-weight:600;padding:11px 18px;display:inline-block">Sign: ${l.doc}</a></p>`).join('')}
-            ${note ? `<p>${note.replace(/</g, '&lt;')}</p>` : ''}<p>It takes a few minutes on your phone.</p>`,
+            ${note ? `<p>${note.replace(/</g, '&lt;')}</p>` : ''}${preset ? presetSummaryHtml(preset) : ''}<p>It takes a few minutes on your phone.</p>`,
         }),
       });
     }
     res.status(201).json({ links, emailed: !!(mail && mail.ok), emailError: mail && !mail.ok ? mail.error : undefined });
   });
+
+  // The charges in the link's email, and how to pay (Venmo, Zelle)
+  function presetSummaryHtml(p) {
+    const fee = feeSummary(p);
+    if (!fee.lines.length) return '';
+    const how = payApi.howToPay();
+    return `<p><strong>Total: ${usd(fee.total)}</strong>${fee.deposit ? ` (deposit ${usd(fee.deposit)}${p.depositDue ? `, due ${String(p.depositDue).replace(/</g, '&lt;')}` : ''}; balance ${usd(fee.balance)})` : ''}.`
+      + `${how ? ` After you sign you can pay with ${how.replace(/</g, '&lt;')}.` : ''}</p>`;
+  }
 
   // What the office filled in on a document it fills in first (event boarding): the stay and the charges
   function presetFrom(raw) {
@@ -1486,10 +1526,12 @@ module.exports = function ranchRouter({ dataDir }) {
     const q = db.signRequests.find((x) => x.id === req.params.id && x.status === 'pending');
     if (!q) return res.status(404).json({ error: 'This request was already signed or cancelled.' });
     const u = q.userId ? db.users.find((x) => x.id === q.userId) : null;
-    res.json({ docId: q.docId, name: u ? u.name : q.name, email: u ? u.email : q.email, phone: u ? u.phone : q.phone, preset: q.preset || null, by: q.requestedBy });
+    res.json({ docId: q.docId, name: u ? u.name : q.name, email: u ? u.email : q.email, phone: u ? u.phone : q.phone, preset: q.preset || null, by: q.requestedBy,
+      howToPay: q.preset ? payApi.howToPay() : '' });
   });
 
   // ---- stall board: monthly boarders, nightly stays, the stall assistant
+  const payApi = require('./payments')({ r, staff, db, store, newId, now, str, origin, mailer, validEmail, chat: () => chatApiRef });
   const boardApi = require('./board')({ staff, db, store, newId, now, str, isDate, stallById, horseInStall, HOLDS });
 
   // ---- time clock (shift, hours, reports)

@@ -60,6 +60,25 @@
   }
   // What the office filled in before sending the link (event boarding): shown, not editable
   let preset = null;
+  let howToPay = '';
+  // Where people get stuck (Jenna, Dec 1): the field and the message go to the ranch's server, never what was typed
+  const reported = new Set();
+  function report(kind, message, field) {
+    const key = kind + message;
+    if (reported.has(key) || reported.size > 20) return;
+    reported.add(key);
+    try { fetch(API + '/sign-issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, docId: docId, message: String(message).slice(0, 300), field: field || '', request: !!params.get('r') }), keepalive: true }).catch(() => {}); } catch (_) {}
+  }
+  window.addEventListener('error', (e) => report('script', `${e.message} @${String(e.filename || '').split('/').pop()}:${e.lineno}`));
+  // Phones without a date picker show a text box: 04/12/1990 works there too
+  const isoDate = (v) => {
+    const t = String(v || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+    if (!m) return t;
+    const y = m[3].length === 2 ? (+m[3] > 30 ? '19' : '20') + m[3] : m[3];
+    return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  };
   const showAttrs = (showIf) => (showIf ? ` data-show-if="${esc(showIf[0])}" data-show-val="${esc([].concat(showIf[1]).join('|'))}" hidden` : '');
   // The W-9 number as it reads on the form while typing (the server encrypts it when signed)
   const tinText = (v, type) => {
@@ -187,6 +206,10 @@
     $('#pad-clear').addEventListener('click', () => pad.clear());
     $('#sign-date').textContent = 'Date: ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     loadReader();
+    root.querySelectorAll('input[name]').forEach((el) => {
+      const f = doc.sections.flatMap((x) => x.fields).find((x) => x.key === el.name);
+      if (f && f.type === 'date') { el.dataset.date = '1'; if (el.type !== 'date') el.placeholder = 'MM/DD/YYYY'; }
+    });
     restoreDraft();
     prefillAccount();
     wire();
@@ -216,7 +239,7 @@
     for (const el of f.elements) {
       if (!el.name || el.name.startsWith('__')) continue;
       if (el.closest('[hidden]')) continue;
-      if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; } else out[el.name] = el.value;
+      if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; } else out[el.name] = el.dataset.date ? isoDate(el.value) : el.value;
     }
     return preset ? { ...out, ...preset } : out;
   }
@@ -318,7 +341,8 @@
       $('#fees-by').textContent = `Filled in by ${by || 'the ranch'}. Call (305) 409-9656 if something looks off.`;
       const due = preset.balanceDue === 'by a set date' && preset.balanceBy ? `by ${preset.balanceBy}` : preset.balanceDue || '';
       $('#fees-sum').innerHTML = (fee.lines.length ? feeTableHtml(fee) : '')
-        + `<p class="fees-line">${fee.deposit ? `Deposit ${esc(usd(fee.deposit))}${preset.depositDue ? `, due ${esc(preset.depositDue)}` : ''}. ` : ''}${fee.lines.length ? `Balance ${esc(usd(fee.balance))}${due ? `, due ${esc(due)}` : ''}.` : ''}${preset.payMethod ? ` Payment: ${esc(preset.payMethod)}.` : ''}</p>`;
+        + `<p class="fees-line">${fee.deposit ? `Deposit ${esc(usd(fee.deposit))}${preset.depositDue ? `, due ${esc(preset.depositDue)}` : ''}. ` : ''}${fee.lines.length ? `Balance ${esc(usd(fee.balance))}${due ? `, due ${esc(due)}` : ''}.` : ''}${preset.payMethod ? ` Payment: ${esc(preset.payMethod)}.` : ''}</p>`
+        + (howToPay ? `<p class="muted">After you sign, you can pay right away with ${esc(howToPay)}.</p>` : '');
     }
   }
 
@@ -332,7 +356,7 @@
         const set = (id, v) => { const el = $('#' + id); if (el && !el.value && v) el.value = v; };
         if (q && q.docId === doc.id) {
           set(doc.signedByGuardian ? 'f-guardianName' : 'f-name', q.name); set('f-email', q.email); set('f-cell', q.phone);
-          if (q.preset && doc.prepared) applyPreset(q.preset, q.by);
+          if (q.preset && doc.prepared) { howToPay = q.howToPay || ''; applyPreset(q.preset, q.by); }
           syncVisibility();
         }
       } catch (_) { /* link already used: the form still works */ }
@@ -375,13 +399,25 @@
     return null;
   }
 
+  function showAt(el, msg) {
+    const box = el.closest('.field, fieldset, .choice, .pad') || el;
+    const p = document.createElement('p');
+    p.className = 'field-err'; p.setAttribute('role', 'alert'); p.textContent = msg;
+    box.insertAdjacentElement('afterend', p);
+    const clear = () => { p.remove(); el.removeEventListener('input', clear); el.removeEventListener('change', clear); };
+    el.addEventListener('input', clear); el.addEventListener('change', clear);
+  }
+
   async function submit(e) {
     e.preventDefault();
     const err = $('#sign-error');
     err.textContent = '';
+    root.querySelectorAll('.field-err').forEach((x) => x.remove());
     const problem = firstProblem();
     if (problem) {
       err.textContent = problem.msg;
+      showAt(problem.el, problem.msg);
+      report('form', problem.msg, problem.el.name);
       problem.el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       if (problem.el.focus) problem.el.focus({ preventScroll: true });
       return;
@@ -399,7 +435,15 @@
     try {
       const res = await fetch(API + '/waivers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'It didn’t go through.');
+      if (!res.ok) {
+        report('send', data.error || `HTTP ${res.status}`);
+        // "Fill in “Feed / …”": point at that field
+        const m = /“([^”]+)”/.exec(data.error || '');
+        const lab = m && [...root.querySelectorAll('#sign-form label, #sign-form legend')].find((l) => !l.closest('[hidden]') && l.textContent.replace(/optional$/, '').trim().startsWith(m[1]));
+        const el = lab && (lab.htmlFor ? document.getElementById(lab.htmlFor) : lab.closest('fieldset') && lab.closest('fieldset').querySelector('input'));
+        if (el) { showAt(el, data.error); el.scrollIntoView({ block: 'center' }); }
+        throw new Error(data.error || 'It didn’t go through.');
+      }
       const person = {};
       PERSON_KEYS.forEach((k) => { if (body.fields[k]) person[k] = body.fields[k]; });
       if (doc.signedByGuardian) person.name = body.fields.guardianName; // carry the parent's details, not the child's
@@ -427,6 +471,36 @@
       </div></div>`;
     $('#doc-who').textContent = 'Thank you.';
     window.scrollTo({ top: 0 });
+    if (data.pay) showPay(data.pay);
+  }
+
+  function payHtml(p) {
+    return `<p class="pay__amt">${esc(p.amountText)}</p><p class="pay__what">${esc(p.label)}${p.due && p.due !== 'now' ? `, due ${esc(p.due)}` : ''}</p>
+      ${p.totalText && p.totalText !== p.amountText ? `<p class="muted">Total ${esc(p.totalText)}${p.balanceText ? `; the balance of ${esc(p.balanceText)} is due ${esc(p.balanceDue || 'later')}` : ''}.</p>` : ''}
+      ${p.venmo ? `<a class="btn btn--red pay__btn" href="${esc(p.venmo.url)}" target="_blank" rel="noopener">Pay ${esc(p.amountText)} with Venmo</a>
+        ${p.venmo.fullUrl ? `<a class="btn pay__btn" href="${esc(p.venmo.fullUrl)}" target="_blank" rel="noopener">Pay the full ${esc(p.totalText)} with Venmo</a>` : ''}
+        <p class="muted pay__small">Venmo: @${esc(p.venmo.handle)}</p>` : ''}
+      ${p.zelle ? `<div class="pay__zelle"><strong>Zelle</strong><p>Send ${esc(p.amountText)} to <b>${esc(p.zelle.to)}</b>${p.zelle.name ? ` (${esc(p.zelle.name)})` : ''} from your bank&rsquo;s app.</p>
+        <button class="btn pay__btn" type="button" data-copy="${esc(p.zelle.to)}">Copy ${/@/.test(p.zelle.to) ? 'the email' : 'the number'}</button></div>` : ''}
+      ${p.other ? `<p class="muted">${esc(p.other)}</p>` : ''}
+      <p class="muted pay__small">Put “${esc(p.note)}” in the note so the ranch knows what it&rsquo;s for.</p>`;
+  }
+  function showPay(p) {
+    const card = document.createElement('div');
+    card.className = 'wrap';
+    card.innerHTML = `<div class="signed pay"><h2>Payment</h2>${payHtml(p)}<a class="textlink" href="${esc(p.url)}" target="_blank" rel="noopener">Open this on its own page</a></div>`;
+    root.appendChild(card);
+    const dlg = document.createElement('dialog');
+    dlg.className = 'pay-dialog';
+    dlg.innerHTML = `<form method="dialog" class="pay-dialog__x"><button aria-label="Close">&times;</button></form><h2>Signed. Now the payment</h2>${payHtml(p)}`;
+    document.body.appendChild(dlg);
+    const copy = async (e) => {
+      const b = e.target.closest('[data-copy]');
+      if (!b) return;
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (_) { b.textContent = b.dataset.copy; }
+    };
+    dlg.addEventListener('click', copy); card.addEventListener('click', copy);
+    try { dlg.showModal(); } catch (_) { /* old browsers: the card below the confirmation has it */ }
   }
 
   function renderPicker(docs) {
@@ -435,5 +509,5 @@
     root.innerHTML = `<div class="wrap"><ul class="doc-list">${docs.filter((d) => !d.retired).map((d) => `<li><a class="doc" href="sign.html?doc=${esc(d.id)}"><span><strong>${esc(d.title)}</strong><small>${esc(d.who)}</small></span><span class="go">Sign</span></a></li>`).join('')}</ul></div>`;
   }
 
-  render().catch(() => { root.innerHTML = '<div class="wrap"><p class="form-error">This page didn’t load. Refresh, or call (305) 409-9656.</p></div>'; });
+  render().catch((ex) => { report('script', 'render: ' + (ex && ex.message)); root.innerHTML = '<div class="wrap"><p class="form-error">This page didn’t load. Refresh, or call (305) 409-9656.</p></div>'; });
 })();
