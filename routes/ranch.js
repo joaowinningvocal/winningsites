@@ -509,12 +509,12 @@ module.exports = function ranchRouter({ dataDir }) {
       const rows = sec.fields.filter((f) => shownFields[f.key] && !shown.has(f.key)).map((f) => `<tr><th>${e(f.label)}</th><td>${e(shownFields[f.key])}</td></tr>`).join('');
       return rows ? `<h3>${e(sec.title)}</h3><table>${rows}</table>` : '';
     }).join('');
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
       <title>${e(w.docTitle)}, ${e(w.fields.name)}</title>
       <style>body{font:15px/1.55 Georgia,serif;color:#111;max-width:780px;margin:0 auto;padding:0 20px 60px}
-      .bar{position:sticky;top:0;background:#fff;padding:12px 0;border-bottom:1px solid #ddd;margin-bottom:20px;font-family:Arial,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+      .bar{position:sticky;top:0;z-index:5;background:#fff;padding:calc(12px + env(safe-area-inset-top, 0px)) 0 12px;border-bottom:1px solid #ddd;margin-bottom:20px;font-family:Arial,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
       .bar button{font:600 15px Arial,sans-serif;padding:10px 16px;background:#CC232A;color:#fff;border:0;cursor:pointer}
-      .bar .close{font:600 15px Arial,sans-serif;padding:10px 14px;border:1px solid #111;color:#111;text-decoration:none}
+      .bar .close{font:600 15px Arial,sans-serif;padding:10px 16px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border:1px solid #111;color:#111;text-decoration:none}
       .box{border:2px solid #111;padding:14px 18px;margin:0 0 26px;font-family:Arial,sans-serif;font-size:14px}
       .box strong{font-size:16px}
       h2{font:700 18px Arial,sans-serif;margin:34px 0 8px;border-top:2px solid #111;padding-top:14px}h3{font:700 15px Arial,sans-serif;margin:18px 0 6px}

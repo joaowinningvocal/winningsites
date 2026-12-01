@@ -1183,7 +1183,7 @@
     const rq = $('#req-sign');
     if (rq) rq.onclick = () => openSheet(`<h2>Request a signature</h2><p class="muted">They get a card in this chat with a Sign button, and it shows in their Documents.</p>
       <form id="rq" novalidate style="margin-top:12px">
-        ${[['boarding', 'Boarding agreement'], ['participant', 'Adult participant waiver'], ['minor', 'Minor participant consent']].map(([v, t]) => `<label class="pick"><input type="checkbox" value="${v}"> ${t}</label>`).join('')}
+        ${[['boarding', 'Boarding agreement'], ['participant', 'Adult participant waiver'], ['minor', 'Minor participant consent - Instructor Shelby']].map(([v, t]) => `<label class="pick"><input type="checkbox" value="${v}"> ${t}</label>`).join('')}
         <div class="field" style="margin-top:10px"><label for="rq-n">Note (optional)</label><input id="rq-n" placeholder="Before Saturday, please"></div>
         <button class="btn btn--red btn--big" type="submit">Send request</button><p class="err" id="rq-err"></p></form>`, (sheet) => {
       $('#rq', sheet).onsubmit = async (e) => {
