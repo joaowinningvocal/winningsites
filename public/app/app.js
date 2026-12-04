@@ -130,6 +130,8 @@
       m.addListener('notificationActionPerformed', (e) => {
         const d = (e && e.notification && e.notification.data) || {};
         if (d.chatId) location.hash = '#/chat/' + d.chatId;
+        // the iPhone share sheet's notification when iOS wouldn't open the app ("Tap here to choose the chat"): it carries the share
+        else if (typeof d.share === 'string' && d.share) takeShare(d.share);
       });
       if (platform === 'android' && m.createChannel) m.createChannel({ id: 'neigh', name: 'Winning Ranch', description: 'Messages and alerts from the ranch', importance: 5, sound: 'neigh', vibration: true, visibility: 1 }).catch(() => {});
       const perm = await m.requestPermissions();
