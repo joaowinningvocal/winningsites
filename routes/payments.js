@@ -160,5 +160,20 @@ module.exports = function payments({ r, staff, db, store, newId, now, str, origi
     res.json({ payment: listOut(req, p) });
   });
 
-  return { forEventWaiver, howToPay, options };
+  // A boarder's paid request (shavings, grooming...): what they owe and how to pay, shown right after they ask
+  function forRequest(req, rq, user, label) {
+    if (!rq.price) return null;
+    const p = create({ kind: 'request', requestId: rq.id, userId: user.id, name: user.name, email: user.email || '', phone: user.phone || '',
+      amount: rq.price, label, due: 'now', createdBy: user.name });
+    return { id: p.id, url: payUrl(req, p), ...publicView(p) };
+  }
+  // The same, for a request asked earlier (the Pay button in the boarder's list)
+  function view(req, id) {
+    const p = db.payments.find((x) => x.id === id);
+    return p ? { id: p.id, url: payUrl(req, p), ...publicView(p) } : null;
+  }
+  const statusOf = (id) => ((db.payments.find((x) => x.id === id) || {}).status || null);
+  const cancel = (id) => { const p = db.payments.find((x) => x.id === id && x.status === 'open'); if (p) p.status = 'cancelled'; };
+
+  return { forEventWaiver, forRequest, view, statusOf, cancel, howToPay, options };
 };

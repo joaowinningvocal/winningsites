@@ -1547,8 +1547,11 @@ module.exports = function ranchRouter({ dataDir }) {
   // ---- each horse's health log: problems the team flags, the owner's service requests, vet / farrier records
   const healthApi = require('./health')({ r, db, store, auth, newId, now, str, isDate, uploads, mediaUpload, removeFile,
     stallName: (h) => (stallById(boardApi.stallOfHorse(h)) || {}).name || '', chatApi, push });
-  chatApi.setHomeExtra((u) => (u.role === 'staff' ? { health: healthApi.counts(u) }
-    : { horseHealth: Object.fromEntries(db.horses.filter((h) => h.ownerId === u.id && h.active !== false).map((h) => [h.id, healthApi.summary(u, h)])) }));
+  // ---- boarder requests: blankets, shavings, grooming... (tasks for the team, with a photo back) and training (to the trainer)
+  const requestsApi = require('./requests')({ r, db, store, auth, newId, now, str, isDate, mediaUpload, removeFile, mailer, origin, chatApi, payApi, push,
+    stallName: (h) => (stallById(boardApi.stallOfHorse(h)) || {}).name || '' });
+  chatApi.setHomeExtra((u) => ({ requests: requestsApi.counts(u), ...(u.role === 'staff' ? { health: healthApi.counts(u) }
+    : { horseHealth: Object.fromEntries(db.horses.filter((h) => h.ownerId === u.id && h.active !== false).map((h) => [h.id, healthApi.summary(u, h)])) }) }));
 
   // ---- documents: what each person signed, what the ranch asked them to sign
   const mineWaivers = (u) => db.waivers.filter((w) => !w.deletedAt

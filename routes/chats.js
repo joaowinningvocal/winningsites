@@ -188,6 +188,8 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
       docs: (m.requestIds || []).map((id) => (db.signRequests || []).find((q) => q.id === id)).filter(Boolean)
         .map((q) => ({ id: q.docId, title: docTitle(q.docId), status: q.status })),
     } : {}),
+    // A boarder's request in the Workers chat: who did it, and a Done button with a photo
+    ...(m.kind === 'task' ? { kind: 'task', task: taskView ? taskView(u, m.requestId) : null } : {}),
   });
 
   // Photos, videos and documents (PDF, Word, Excel, CSV, text)
@@ -622,6 +624,7 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
   // ---------------------------------------------------------------- home screen
   const photoOf = (h) => (h.photo ? `/api/ranch/horses/${h.id}/photo?v=${encodeURIComponent(h.photoAt || '')}` : null);
   let homeExtra = null; // other parts of the app add their numbers to the Home screen (the health log)
+  let taskView = null; // boarder requests (routes/requests.js): how a task card looks to this person
   r.get('/app/home', auth.requireUser, (req, res) => {
     const u = req.user;
     const unread = visibleChats(u).reduce((t, c) => t + chatOut(u, c).unread, 0);
@@ -692,5 +695,25 @@ module.exports = function chats({ r, db, store, auth, newId, now, str, uploads, 
     notifyMessage(c, m, u);
     return { message: msgOut(u, m), chatId: c.id, tagged: (m.mentionIds || []).length };
   }
-  return { postSignRequest, unreadTotal, postUpdate, noteToManagement, noteToOwner, setHomeExtra: (f) => { homeExtra = f; } };
+  // Boarder requests (Randy, Dec 2): the task in the Workers chat, with a notification to the team's phones
+  function postTask(requestId, fromUserId, text) {
+    const c = channel('workers');
+    if (!c) return null;
+    const m = { id: newId(), chatId: c.id, userId: fromUserId, kind: 'task', requestId, text, media: [], at: now() };
+    db.messages.push(m);
+    const sender = db.users.find((u) => u.id === fromUserId) || { id: fromUserId, name: 'A boarder' };
+    notifyMessage(c, m, sender);
+    return m;
+  }
+  // The proof: the photos from whoever did it, in the boarder's chat with the ranch, on their phone
+  function photoToOwner(ownerId, byUser, text, media) {
+    if (!ownerId || !db.users.some((u) => u.id === ownerId)) return null;
+    const c = ownerChat(ownerId);
+    const m = { id: newId(), chatId: c.id, userId: byUser.id, text, media, at: now() };
+    db.messages.push(m);
+    notifyMessage(c, m, byUser);
+    return m;
+  }
+  return { postSignRequest, unreadTotal, postUpdate, noteToManagement, noteToOwner, postTask, photoToOwner,
+    setHomeExtra: (f) => { homeExtra = f; }, setTaskView: (f) => { taskView = f; } };
 };

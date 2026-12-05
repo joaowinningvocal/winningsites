@@ -266,6 +266,7 @@
     if (h.startsWith('#/documents')) return documentsView();
     if (h.startsWith('#/sent')) return sentView();
     if (h.startsWith('#/payments')) return paymentsView();
+    if (h.startsWith('#/requests')) return requestsView();
     if (h.startsWith('#/reports')) return reportsView();
     return homeView();
   }
@@ -405,6 +406,7 @@
           ${x.cover ? `<span class="horse-card__cover"><img src="${esc(x.cover)}" alt="" loading="lazy"></span>` : ''}
         </a>`).join('') : '<div class="empty">Once your horse checks in, the team&rsquo;s photos and videos show up here.</div>');
       body += `<p class="section-label">The ranch</p>
+        ${feature({ href: '#/requests', icon: 'check', title: 'Requests', sub: h.requests && h.requests.open ? `${h.requests.open} open · blankets, shavings, grooming, training` : 'Blankets, turn out, shavings, grooming, training', badge: (h.requests && h.requests.open) || '' })}
         ${feature({ href: '#/messages', icon: 'chat', title: 'Message the ranch', sub: 'Questions, requests, care changes', badge: h.unread || '' })}
         ${feature({ href: '/stalls.html', icon: 'stall', title: 'Book a stall', sub: 'Pick dates and stalls on the map' })}
         ${feature({ href: '#/documents', icon: 'pen', title: 'Documents', sub: h.toSign ? `${h.toSign} to sign` : 'Waivers and agreements', badge: h.toSign || '' })}
@@ -412,6 +414,8 @@
         <div class="tiles">${tile('/stalls.html', 'map', 'Ranch map')}${tile('/home.html#amenities', 'star', 'Amenities')}${tile('tel:+13054099656', 'phone', 'Call a team member')}
           ${tile('https://www.google.com/maps/dir/?api=1&destination=5360+W+Agate+Ave,+Las+Vegas,+NV', 'pin', 'Directions')}${tile('/contact.html', 'globe', 'Contact')}${tile('/home.html', 'horse', 'Website')}</div>`;
     } else if (p === 'lessons') {
+      body += `<p class="section-label">Training</p>`;
+      body += feature({ href: '#/requests', icon: 'horse', title: 'Training requests', sub: h.requests && h.requests.training ? `${h.requests.training} to schedule` : 'Boarders who asked for training', badge: (h.requests && h.requests.training) || '' });
       body += `<p class="section-label">Lesson clients</p>`;
       body += feature({ act: 'client-waivers', icon: 'pen', title: 'Send waivers', sub: 'Adult waiver or minor consent, by email or text' });
       body += feature({ href: '#/sent', icon: 'doc', title: 'Waivers you sent', sub: 'See who signed and who still needs to' });
@@ -424,6 +428,7 @@
       }
       body += `<p class="section-label">Today</p>`;
       if (h.health) body += feature({ href: '#/health', icon: 'heart', title: 'Horse health', sub: h.health.issues || h.health.requests ? [h.health.urgent ? `${h.health.urgent} urgent` : '', h.health.issues ? `${h.health.issues} open problem${h.health.issues === 1 ? '' : 's'}` : '', h.health.requests ? `${h.health.requests} service request${h.health.requests === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') : 'Nothing open. Flag a problem from a horse’s page.', badge: (h.health.issues + h.health.requests) || '' });
+      { const rq = h.requests || {}; body += feature({ href: '#/requests', icon: 'check', title: 'Boarder requests', sub: [rq.today ? `${rq.today} task${rq.today === 1 ? '' : 's'} today` : 'Nothing for today', rq.training && p !== 'hand' ? `${rq.training} training to schedule` : ''].filter(Boolean).join(' · '), badge: rq.today || '' }); }
       if (h.shift) body += feature({ href: '#/checklist', icon: 'check', title: 'Shift checklist', sub: `${h.shift.done.done} of ${h.shift.done.total} done` });
       body += feature({ href: '/admin/#/schedule', icon: 'cal', title: 'Schedule', sub: h.shiftRequests ? `${h.shiftRequests} shift request${h.shiftRequests === 1 ? '' : 's'} to approve` : h.nextShifts && h.nextShifts.length ? `Next: ${h.nextShifts.join(', ')}` : 'AM and PM shifts this week', badge: h.shiftRequests || '' });
       body += feature({ act: 'post', icon: 'camera', title: 'Post an update', sub: 'Photos and videos for the owners' });
@@ -869,6 +874,14 @@
       const when = `<div class="msg-time" title="${esc(fullWhen(m.at))}">${m.editedAt ? 'edited · ' : ''}${esc(msgWhen(m.at))}</div>`;
       if (m.deleted) {
         row.innerHTML = `<div class="msg-wrap"><div class="msg-bubble msg-deleted">${from}<i>This message was deleted</i>${when}</div></div>`;
+      } else if (m.kind === 'task') {
+        const t = m.task || {};
+        row.innerHTML = `<div class="msg-wrap"><div class="msg-bubble sign-bubble">${from}<div class="sign-card task-card${t.status === 'done' ? ' is-done' : ''}"><b>📋 Boarder request</b><p class="task-card__text">${esc(m.text.replace(/ Tap Done and take a photo when it’s done\.$/, ''))}</p>
+          ${t.status === 'done' ? `<p class="ok">✅ Done by ${esc(t.doneBy)}</p>${t.photos && t.photos.length ? `<div class="thumbs">${t.photos.map((u) => `<img src="${esc(u)}" alt="" data-full="${esc(u)}">`).join('')}</div>` : ''}`
+            : t.status === 'cancelled' ? '<p class="muted">Cancelled</p>' : t.canDone ? `<button class="btn btn--red task-done" type="button">${ic('camera')}&nbsp; Done + photo</button>` : ''}</div>${when}</div></div>`;
+        const tb = row.querySelector('.task-done');
+        if (tb) tb.onclick = (e) => { e.stopPropagation(); taskDoneSheet(t.id, t.title, false, () => { if (T.pull) T.pull(); }); };
+        row.querySelectorAll('.task-card [data-full]').forEach((im) => { im.onclick = (e) => { e.stopPropagation(); window.open(im.dataset.full, '_blank'); }; });
       } else if (m.kind === 'sign-request') {
         row.innerHTML = `<div class="msg-wrap"><div class="msg-bubble sign-bubble">${from}<div class="sign-card"><b>Signature requested</b>
           ${m.docs.map((x) => `<div class="sign-card__row"><span>${esc(x.title)}</span>${x.status === 'signed' ? '<em class="ok">Signed</em>' : x.status === 'cancelled' ? '<em>Cancelled</em>' : isStaff() ? '<em>Waiting</em>' : `<a class="sign-go" href="/sign.html?doc=${esc(x.id)}&app=1">Sign</a>`}</div>`).join('')}
@@ -894,7 +907,7 @@
       press(row.querySelector('.msg-bubble'), m);
       return row;
     }
-    const sigOf = (m) => JSON.stringify([(m.mentions || []).join(), m.editedAt || '', m.deleted ? 1 : 0, (m.reactions || []).map((x) => x.uid + x.e).join(), m.text || '', (m.docs || []).map((x) => x.status).join(), m.media.length]);
+    const sigOf = (m) => JSON.stringify([(m.mentions || []).join(), m.editedAt || '', m.deleted ? 1 : 0, (m.reactions || []).map((x) => x.uid + x.e).join(), m.text || '', (m.docs || []).map((x) => x.status).join(), m.media.length, m.task ? m.task.status + (m.task.canDone ? 1 : 0) : '']);
     const dayBlock = (iso) => {
       const b = document.createElement('div');
       b.className = 'msg-dayblock'; b.dataset.day = dayKey(iso);
@@ -1702,6 +1715,184 @@
         if (b.dataset.pay === 'cancel' && !confirm(`Cancel ${p.amountText} for ${p.name}?`)) return;
         await api('PATCH', `/admin/payments/${p.id}`, { status: b.dataset.pay === 'paid' ? 'paid' : b.dataset.pay === 'cancel' ? 'cancelled' : 'open' });
         paymentsView();
+      } catch (ex) { toast(ex.message); }
+    }; });
+  }
+
+  // ------------------------------------------------------------------ boarder requests (Randy, Dec 2)
+  // The boarder picks from the menu (complimentary, paid, training). Tasks go to the Workers chat on their day; whoever
+  // does one taps Done and takes a photo, which goes to the boarder. Paid ones show how to pay right away. Training goes
+  // to the trainer with the boarder's name and phone.
+  const RQ_STATUS = { requested: 'Requested', scheduled: 'Scheduled', done: 'Done', cancelled: 'Cancelled' };
+  function payBlock(p) {
+    return `<p class="pay-amt">${esc(p.amountText)}</p><p class="muted" style="margin:0 0 6px">${esc(p.label)}</p>
+      ${p.venmo ? `<a class="btn btn--red btn--big" href="${esc(p.venmo.url)}" target="_blank" rel="noopener">Pay ${esc(p.amountText)} with Venmo</a><p class="muted" style="margin:4px 0 0;font-size:.88rem">Venmo: @${esc(p.venmo.handle)}</p>` : ''}
+      ${p.zelle ? `<div class="pay-zelle"><b>Zelle</b><p>Send ${esc(p.amountText)} to <b>${esc(p.zelle.to)}</b>${p.zelle.name ? ` (${esc(p.zelle.name)})` : ''} from your bank&rsquo;s app.</p>
+        <button class="btn" type="button" data-copy="${esc(p.zelle.to)}">Copy ${/@/.test(p.zelle.to) ? 'the email' : 'the number'}</button></div>` : ''}
+      ${p.other ? `<p class="muted">${esc(p.other)}</p>` : ''}
+      ${!p.venmo && !p.zelle && !p.other ? '<p>Call (305) 409-9656 to pay.</p>' : ''}
+      <p class="muted" style="font-size:.88rem">Put &ldquo;${esc(p.note)}&rdquo; in the note so the ranch knows what it&rsquo;s for.</p>`;
+  }
+  const wireCopy = (el) => el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (_) { b.textContent = b.dataset.copy; }
+  });
+  function paySheet(p, title) {
+    openSheet(`<h2>${esc(title || 'Payment')}</h2>${payBlock(p)}<button class="btn" type="button" id="ps-x" style="margin-top:10px">Pay later</button><p class="muted" style="font-size:.88rem">It stays in Requests with a Pay button.</p>`, (sheet) => {
+      wireCopy(sheet);
+      $('#ps-x', sheet).onclick = () => sheet.close();
+    });
+  }
+
+  async function newRequestSheet(done) {
+    const d = await api('GET', '/requests/menu');
+    const groups = [['free', 'Complimentary'], ['paid', 'Paid'], ['training', 'Training']];
+    const menuHtml = groups.map(([k, t]) => `<p class="section-label">${t}</p><div class="rq-menu">${d.menu.filter((x) => x.kind === k).map((x) => `<button type="button" class="rq-item" data-item="${esc(x.id)}"><span>${esc(x.title)}</span><b>${esc(x.kind === 'free' ? 'Free' : x.kind === 'paid' ? x.priceText : 'TBD')}</b></button>`).join('')}</div>`).join('');
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+    const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: TZ });
+    openSheet(`<div id="rq-1"><h2>Requests</h2><p class="muted">Tap what you need. The team gets it on the day you pick, and you get a photo when it&rsquo;s done.</p>${menuHtml}</div>
+      <form id="rq-2" hidden novalidate><button type="button" class="back" id="rq-back" style="border:0;background:none;padding:0">&lsaquo; All requests</button>
+        <h2 id="rq-title"></h2><p class="muted" id="rq-price"></p>
+        ${d.horses.length > 1 ? `<div class="field"><label for="rq-h">Horse</label><select id="rq-h"><option value="">Pick the horse</option>${d.horses.map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+        <p class="field-label" id="rq-day-l">Day</p>
+        <div class="seg3" role="radiogroup" aria-labelledby="rq-day-l"><label><input type="radio" name="rqd" value="${today}" checked><span>Today</span></label><label><input type="radio" name="rqd" value="${tomorrow}"><span>Tomorrow</span></label><label><input type="radio" name="rqd" value="pick"><span>Pick a day</span></label></div>
+        <div class="field" id="rq-pick" hidden><label for="rq-date">Which day?</label><input id="rq-date" type="date" min="${today}"></div>
+        <div id="rq-when-box"><p class="field-label" id="rq-when-l">When</p>
+        <div class="seg3" role="radiogroup" aria-labelledby="rq-when-l"><label><input type="radio" name="rqw" value="any" checked><span>Anytime</span></label><label><input type="radio" name="rqw" value="am"><span>Morning</span></label><label><input type="radio" name="rqw" value="pm"><span>Afternoon</span></label></div></div>
+        <div class="field"><label for="rq-n">Note (optional)</label><textarea id="rq-n" rows="2" placeholder="Anything the team should know"></textarea></div>
+        <button class="btn btn--red btn--big" type="submit" id="rq-go">Send request</button><p class="err" id="rq-err"></p></form>
+      <div id="rq-3" hidden></div>`, (sheet) => {
+      const q = (x) => $(x, sheet);
+      let it = null;
+      sheet.querySelectorAll('[data-item]').forEach((b) => { b.onclick = () => {
+        it = d.menu.find((x) => x.id === b.dataset.item);
+        q('#rq-title').textContent = it.title;
+        q('#rq-price').textContent = it.kind === 'free' ? 'Complimentary.' : it.kind === 'paid' ? `${it.priceText}. After you send it you can pay with ${d.howToPay || 'Venmo or Zelle'}.` : `${d.trainer} will call you to schedule it and set the price. The day is your preference.`;
+        q('#rq-when-l').textContent = it.kind === 'training' ? 'Best time' : 'When';
+        q('#rq-1').hidden = true; q('#rq-2').hidden = false; q('#rq-err').textContent = '';
+      }; });
+      q('#rq-back').onclick = () => { q('#rq-2').hidden = true; q('#rq-1').hidden = false; };
+      sheet.querySelectorAll('input[name=rqd]').forEach((x) => { x.onchange = () => { q('#rq-pick').hidden = x.value !== 'pick' || !x.checked; }; });
+      q('#rq-2').onsubmit = async (e) => {
+        e.preventDefault();
+        let day = (sheet.querySelector('input[name=rqd]:checked') || {}).value;
+        if (day === 'pick') day = q('#rq-date').value;
+        if (!day) { q('#rq-err').textContent = 'Pick the day.'; return; }
+        if (q('#rq-h') && !q('#rq-h').value) { q('#rq-err').textContent = 'Pick the horse.'; return; }
+        q('#rq-go').disabled = true;
+        try {
+          const r = await api('POST', '/requests', { item: it.id, horseId: q('#rq-h') ? q('#rq-h').value : '', day, when: (sheet.querySelector('input[name=rqw]:checked') || {}).value, note: q('#rq-n').value });
+          q('#rq-2').hidden = true; q('#rq-3').hidden = false;
+          const rq = r.request;
+          q('#rq-3').innerHTML = `<h2>Sent</h2><p class="ok-line">${esc(rq.title)}${rq.horse ? ` for ${esc(rq.horse.name)}` : ''}, ${esc(rq.dayText)}.</p>
+            <p class="muted">${rq.kind === 'training' ? `${esc(r.trainer || d.trainer)} will call you to schedule it.` : `The team gets it ${rq.day === today ? 'now' : 'that morning'}. You&rsquo;ll get a photo in your chat with the ranch when it&rsquo;s done.`}</p>
+            ${r.pay ? `<div class="pay-box"><h3>Payment</h3>${payBlock(r.pay)}</div>` : ''}
+            <button class="btn${r.pay ? '' : ' btn--red'} btn--big" type="button" id="rq-ok" style="margin-top:10px">${r.pay ? 'Done' : 'OK'}</button>`;
+          wireCopy(q('#rq-3'));
+          q('#rq-ok').onclick = () => sheet.close();
+          if (done) done();
+        } catch (ex) { q('#rq-err').textContent = ex.message; q('#rq-go').disabled = false; }
+      };
+    });
+  }
+
+  // Done: a photo is required for a task (it goes to the boarder as proof)
+  function taskDoneSheet(id, title, training, after) {
+    openSheet(`<h2>${training ? 'Mark done' : 'Done: take a photo'}</h2><p class="muted">${esc(title)}${training ? '' : '. The photo goes to the boarder as proof it&rsquo;s done.'}</p>
+      <input type="file" id="td-f" accept="image/*"${training ? '' : ' capture="environment"'} multiple hidden>
+      <button class="btn${training ? '' : ' btn--red'} btn--big" type="button" id="td-add">${ic('camera')}&nbsp; ${training ? 'Add a photo (optional)' : 'Take the photo'}</button><div class="thumbs" id="td-th"></div>
+      <div class="field"><label for="td-n">Note for the boarder (optional)</label><input id="td-n" maxlength="300" placeholder="All set!"></div>
+      <button class="btn btn--red btn--big" type="button" id="td-go" ${training ? '' : 'disabled'}>${training ? 'Mark done' : 'Send to the boarder'}</button><p class="err" id="td-err"></p>`, (sheet) => {
+      const q = (x) => $(x, sheet);
+      let files = [];
+      q('#td-add').onclick = () => q('#td-f').click();
+      q('#td-f').onchange = (ev) => {
+        files = files.concat([...ev.target.files]).slice(0, 4);
+        q('#td-th').innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" alt="">`).join('');
+        q('#td-go').disabled = !files.length && !training;
+        q('#td-add').classList.remove('btn--red');
+        q('#td-add').innerHTML = `${ic('camera')}&nbsp; Add another`;
+      };
+      q('#td-go').onclick = async () => {
+        const fd = new FormData();
+        fd.append('note', q('#td-n').value);
+        files.forEach((f) => fd.append('files', f));
+        q('#td-go').disabled = true; q('#td-err').textContent = files.length ? 'Sending…' : '';
+        try { await upload(`/requests/${id}/done`, fd); sheet.close(); toast(files.length ? 'Sent to the boarder' : 'Marked done'); if (after) after(); }
+        catch (ex) { q('#td-err').textContent = ex.message; q('#td-go').disabled = false; }
+      };
+    });
+  }
+  function scheduleSheet(rq, after) {
+    openSheet(`<h2>Scheduled</h2><p class="muted">${esc(rq.title)} with ${esc(rq.by)}. They get the day and time in their chat.</p>
+      <div class="field"><label for="sc-w">Day and time</label><input id="sc-w" maxlength="120" placeholder="Saturday Dec 6 at 9 AM"></div>
+      <button class="btn btn--red btn--big" type="button" id="sc-go">Save</button><p class="err" id="sc-err"></p>`, (sheet) => {
+      $('#sc-go', sheet).onclick = async () => {
+        try { await api('PATCH', `/requests/${rq.id}`, { action: 'schedule', scheduled: $('#sc-w', sheet).value }); sheet.close(); toast('Saved'); if (after) after(); }
+        catch (ex) { $('#sc-err', sheet).textContent = ex.message; }
+      };
+    });
+  }
+
+  function requestCard(rq, mine) {
+    const who = mine ? '' : `${esc(rq.by)}${rq.horse ? ` &middot; ${esc(rq.horse.name)}${rq.horse.stall ? ` (${esc(rq.horse.stall)})` : ''}` : ''}`;
+    const when = rq.kind === 'training' ? (rq.scheduled ? `Scheduled: ${esc(rq.scheduled)}` : `Preferred: ${esc(rq.dayText)}${rq.when !== 'any' ? `, ${esc(rq.whenText.toLowerCase())}` : ''}`)
+      : `${esc(rq.dayText.replace(/^./, (c) => c.toUpperCase()))}${rq.when !== 'any' ? `, ${esc(rq.whenText.toLowerCase())}` : ''}`;
+    const st = rq.status === 'done' ? `<b class="ok">Done</b> by ${esc(rq.doneBy)} ${esc(ago(rq.doneAt))}` : esc(RQ_STATUS[rq.status]);
+    const paid = rq.payment ? (rq.payment.status === 'paid' ? ' &middot; <b class="ok">Paid</b>' : rq.payment.status === 'open' ? ` &middot; ${esc(rq.priceText)} not paid yet` : '') : rq.kind === 'paid' ? ` &middot; ${esc(rq.priceText)}` : '';
+    const acts = [];
+    if (mine && rq.payment && rq.payment.status === 'open' && rq.status !== 'cancelled') acts.push(`<button class="btn btn--red" type="button" data-rq="pay" data-id="${rq.id}">Pay ${esc(rq.priceText)}</button>`);
+    if (rq.can.done) acts.push(`<button class="btn btn--red" type="button" data-rq="done" data-id="${rq.id}">${rq.kind === 'training' ? 'Mark done' : `${ic('camera')}&nbsp; Done + photo`}</button>`);
+    if (rq.can.schedule) acts.push(`<button class="btn" type="button" data-rq="schedule" data-id="${rq.id}">Scheduled</button>`);
+    if (!mine && rq.kind === 'training' && rq.phone && rq.status !== 'done' && rq.status !== 'cancelled') acts.push(`<a class="btn" href="tel:${esc(rq.phone)}">Call</a><a class="btn" href="sms:${esc(rq.phone)}">Text</a>`);
+    if (rq.can.cancel) acts.push(`<button class="btn" type="button" data-rq="cancel" data-id="${rq.id}">Cancel</button>`);
+    return `<article class="doc-card ${rq.status === 'done' ? 'signed' : rq.status === 'cancelled' ? '' : 'requested'}"><div class="doc-card__top"><span class="feature__ic">${ic(rq.kind === 'training' ? 'horse' : 'check')}</span>
+      <div><h3>${esc(rq.title)}${mine && rq.horse ? ` &middot; ${esc(rq.horse.name)}` : ''}</h3>${who ? `<p>${who}</p>` : ''}
+      <p>${when} &middot; ${st}${paid}</p>${rq.note ? `<p class="muted">&ldquo;${esc(rq.note)}&rdquo;</p>` : ''}
+      ${!mine && rq.kind === 'training' && (rq.phone || rq.email) ? `<p class="muted">${esc([rq.phone, rq.email].filter(Boolean).join(' · '))}</p>` : ''}
+      ${rq.doneNote ? `<p class="muted">${esc(rq.doneNote)}</p>` : ''}
+      ${rq.photos.length ? `<div class="thumbs">${rq.photos.map((u) => `<img src="${esc(u)}" alt="Photo of it done" data-full="${esc(u)}" loading="lazy">`).join('')}</div>` : ''}</div></div>
+      ${acts.length ? `<div class="doc-card__actions">${acts.join('')}</div>` : ''}</article>`;
+  }
+
+  async function requestsView() {
+    view.innerHTML = '<div class="wrap"><p class="muted">Loading…</p></div>';
+    let d;
+    try { d = await api('GET', '/requests'); } catch (ex) { return loadFailed(ex, requestsView); }
+    const owner = pos() === 'owner';
+    const trainer = pos() === 'lessons';
+    const all = [...d.open, ...d.closed];
+    let body;
+    if (owner) {
+      body = `<div class="msgs-head"><h1 style="font-size:1.8rem">Requests</h1><button class="req-btn" type="button" data-rq="new">+ New request</button></div>
+        <p class="muted">Blankets, turn out, shavings, grooming, training. You get a photo when it&rsquo;s done.</p>
+        ${d.open.length ? `<p class="section-label">Open <small>${d.open.length}</small></p>${d.open.map((x) => requestCard(x, true)).join('')}` : `<button class="btn btn--red btn--big" type="button" data-rq="new" style="margin:12px 0">Make a request</button>`}
+        ${d.closed.length ? `<p class="section-label">Lately</p>${d.closed.map((x) => requestCard(x, true)).join('')}` : ''}`;
+    } else {
+      const tasks = d.open.filter((x) => x.kind !== 'training');
+      const now = tasks.filter((x) => x.day <= d.today), later = tasks.filter((x) => x.day > d.today);
+      const training = d.open.filter((x) => x.kind === 'training');
+      body = `<h1 style="font-size:1.8rem">${trainer ? 'Training requests' : 'Boarder requests'}</h1>
+        <p class="muted">${trainer ? 'Call or text the boarder to schedule it, then tap Scheduled so they see the day.' : 'Tap Done and take a photo when it&rsquo;s done: the boarder gets it as proof.'}</p>
+        ${trainer ? '' : `<p class="section-label">Today <small>${now.length}</small></p>${now.map((x) => requestCard(x)).join('') || '<div class="empty">Nothing for today.</div>'}
+        ${later.length ? `<p class="section-label">Coming up</p>${later.map((x) => requestCard(x)).join('')}` : ''}`}
+        ${trainer || training.length ? `<p class="section-label">Training <small>${training.length}</small></p>${training.map((x) => requestCard(x)).join('') || '<div class="empty">No training requests.</div>'}` : ''}
+        ${d.closed.length ? `<p class="section-label">Done lately</p>${d.closed.map((x) => requestCard(x)).join('')}` : ''}`;
+    }
+    view.innerHTML = `<div class="wrap"><a class="back" href="#/home">&lsaquo; Home</a>${body}</div>`;
+    view.querySelectorAll('[data-full]').forEach((im) => { im.onclick = () => window.open(im.dataset.full, '_blank'); });
+    view.querySelectorAll('[data-rq]').forEach((b) => { b.onclick = async () => {
+      const rq = all.find((x) => x.id === b.dataset.id);
+      try {
+        if (b.dataset.rq === 'new') return newRequestSheet(requestsView);
+        if (b.dataset.rq === 'pay') { const r = await api('GET', `/requests/${rq.id}/pay`); return paySheet(r.pay, rq.title); }
+        if (b.dataset.rq === 'done') return taskDoneSheet(rq.id, `${rq.title}${rq.horse ? ` for ${rq.horse.name}` : ''}, ${rq.by}`, rq.kind === 'training', requestsView);
+        if (b.dataset.rq === 'schedule') return scheduleSheet(rq, requestsView);
+        if (b.dataset.rq === 'cancel') {
+          if (!confirm(`Cancel ${rq.title}?`)) return;
+          await api('PATCH', `/requests/${rq.id}`, { action: 'cancel' }); toast('Cancelled'); requestsView();
+        }
       } catch (ex) { toast(ex.message); }
     }; });
   }

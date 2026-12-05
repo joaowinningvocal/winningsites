@@ -538,3 +538,20 @@ html[data-theme="dark"] .hs .is-alert { background: #3a1a1b; }
 .ev-amt { font-weight: 700; min-width: 70px; text-align: right; }
 .ev-x { border: 0; background: none; font-size: 1.5rem; line-height: 1; padding: 4px 8px; color: var(--muted); cursor: pointer; }
 .ev-total { font-size: 1.05rem; margin: 10px 0 14px; }
+
+/* Boarder requests (Dec 2) */
+.rq-menu { display: grid; gap: 6px; }
+.rq-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+.rq-item b { white-space: nowrap; font-size: .9rem; color: var(--ink-soft); }
+.rq-item:active { background: var(--paper); }
+.field-label { font-weight: 600; margin: 10px 0 0; }
+.pay-box { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.pay-box h3 { margin: 0; }
+.pay-amt { font: 700 2rem/1.1 Georgia, serif; margin: 6px 0 2px; }
+.pay-zelle { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 12px 0 6px; }
+.pay-zelle p { margin: 4px 0 8px; }
+.task-card__text { margin: 0 0 8px; }
+.task-card .btn { width: 100%; }
+.task-card.is-done { border-left-color: #1f8a4c; }
+.task-card .ok { color: #1f8a4c; font-weight: 600; margin: 0; }
+.doc-card__actions .btn svg, .task-card .btn svg { width: 18px; height: 18px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; }
