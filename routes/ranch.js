@@ -1019,6 +1019,7 @@ module.exports = function ranchRouter({ dataDir }) {
       users: db.users.map((u) => ({
         ...auth.publicUser(u),
         horses: db.horses.filter((h) => h.ownerId === u.id && h.active !== false).map((h) => h.name),
+        ...(u.removedAt ? { removedAt: u.removedAt, removedBy: u.removedBy } : {}),
       })),
     });
   });
@@ -1218,6 +1219,26 @@ module.exports = function ranchRouter({ dataDir }) {
       if (user.id === req.user.id && b.active === false) return res.status(400).json({ error: 'You can’t turn off your own access.' });
       user.active = !!b.active;
       if (!user.active) db.sessions = db.sessions.filter((s) => s.userId !== user.id);
+      if (user.active) { delete user.removedAt; delete user.removedBy; }
+    }
+    // Someone who left the ranch (Randy, Dec 7: Gabi): out of their role and every list, chat and schedule.
+    // Their hours, messages and signed documents stay for the records (and the last paycheck).
+    if (b.removed === true && user.role === 'staff') {
+      if (user.id === req.user.id) return res.status(400).json({ error: 'You can’t remove yourself.' });
+      user.active = false;
+      user.removedAt = now(); user.removedBy = req.user.name;
+      db.sessions = db.sessions.filter((s) => s.userId !== user.id);
+      user.pushTokens = [];
+      for (const c of db.chats || []) {
+        if (Array.isArray(c.members) && c.type !== 'dm') c.members = c.members.filter((id) => id !== user.id); // Barn Management, groups
+        if (Array.isArray(c.extra)) c.extra = c.extra.filter((id) => id !== user.id);
+      }
+      const sched = db.settings.schedule || {};
+      for (const wd of Object.keys(sched.template || {})) for (const slot of ['am', 'pm']) if (Array.isArray(sched.template[wd][slot])) sched.template[wd][slot] = sched.template[wd][slot].filter((id) => id !== user.id);
+      const today = require('../lib/hours').laDay();
+      for (const [day, d] of Object.entries(db.scheduleDays || {})) if (day >= today) for (const slot of ['am', 'pm']) if (Array.isArray(d[slot])) d[slot] = d[slot].filter((id) => id !== user.id);
+      for (const q of db.shiftRequests || []) if (q.status === 'pending' && (q.byUserId === user.id || (q.to && q.to.userId === user.id))) Object.assign(q, { status: 'cancelled', decidedAt: now(), decidedBy: req.user.name });
+      console.log(`[ranch] ${req.user.name} removed ${user.name} (${user.position || 'office'}) from the team`);
     }
     await store.save();
     res.json({ user: auth.publicUser(user) });

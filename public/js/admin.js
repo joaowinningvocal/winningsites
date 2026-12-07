@@ -322,7 +322,10 @@
   // ================================================================ PEOPLE
   async function peopleView(showAdd) {
     loading();
-    const [{ users }, { status: docStatus }] = await Promise.all([api('GET', '/admin/users'), api('GET', '/admin/documents/status')]);
+    const [{ users: everyone }, { status: docStatus }] = await Promise.all([api('GET', '/admin/users'), api('GET', '/admin/documents/status')]);
+    // People removed from the team (they left the ranch) go to the bottom, folded away
+    const users = everyone.filter((u) => !u.removedAt);
+    const former = everyone.filter((u) => u.removedAt).sort((a, b) => a.name.localeCompare(b.name));
     users.sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'staff' ? 1 : -1));
     const inviteBox = (url, person) => {
       const msg = `Hi ${person.split(' ')[0]}, here's your Winning Ranch login link: ${url}`;
@@ -362,9 +365,13 @@
               ${u.active && Object.values(docStatus[u.id] || {}).some((s) => !s.signedAt && !s.requested) ? `<select class="pos-select" data-req-doc aria-label="Document to request">${Object.entries(docStatus[u.id]).filter(([, s]) => !s.signedAt && !s.requested).map(([id, s]) => `<option value="${id}">${esc(s.title)}</option>`).join('')}</select><button class="btn btn--sm btn--ghost" type="button" data-request-doc>Request signature</button>` : ''}</div>
             <div class="btn-row">${u.master && !user.master ? '' : `<button class="btn btn--sm btn--ghost" data-invite>${u.hasPassword ? 'New login link' : 'Get login link'}</button>${!u.hasPassword ? '<button class="btn btn--sm btn--ghost" data-invite-email>Email the invite</button>' : ''}`}
               ${u.role === 'staff' && u.id !== user.id && !u.master ? `<select class="pos-select" data-position aria-label="Position">${['hand', 'manager', 'office', 'lessons'].map((p) => `<option value="${p}"${u.position === p ? ' selected' : ''}>${{ hand: 'Ranch hand', manager: 'Ranch manager', office: 'Office', lessons: 'Lesson program' }[p]}</option>`).join('')}</select>` : ''}
-              ${u.id !== user.id && !u.master ? `<button class="btn btn--sm btn--ghost" data-toggle="${u.active ? 0 : 1}">${u.active ? 'Turn off access' : 'Turn on access'}</button>` : ''}</div>
+              ${u.id !== user.id && !u.master ? `<button class="btn btn--sm btn--ghost" data-toggle="${u.active ? 0 : 1}">${u.active ? 'Turn off access' : 'Turn on access'}</button>` : ''}
+              ${u.role === 'staff' && !u.active && u.id !== user.id && !u.master ? '<button class="btn btn--sm btn--ghost" data-remove>Remove from the team</button>' : ''}</div>
             <div data-invite-box></div>
           </article>`).join('')}</div>
+        ${former.length ? `<details class="panel" style="margin-top:18px"><summary><strong>Former team</strong> <span class="muted">${former.length}</span></summary>
+          <p class="muted">No access, no role, not in any chat or schedule. Their hours and documents stay in the records.</p>
+          <ul class="former">${former.map((u) => `<li data-id="${u.id}"><strong>${esc(u.name)}</strong> <span class="muted">was ${esc({ hand: 'ranch hand', manager: 'barn manager', office: 'office', lessons: 'lesson program' }[u.position] || 'team')}; removed ${esc(fmtDay(u.removedAt))}${u.removedBy ? ` by ${esc(u.removedBy)}` : ''}</span></li>`).join('')}</ul></details>` : ''}
       </div>`;
 
     root.onclick = async (e) => {
@@ -388,6 +395,11 @@
       }
       if (e.target.closest('[data-invite]')) {
         try { const { inviteUrl } = await api('POST', `/admin/users/${card.dataset.id}/invite`); card.querySelector('[data-invite-box]').innerHTML = inviteBox(inviteUrl, card.dataset.name); } catch (ex) { toast(ex.message); }
+      }
+      if (e.target.closest('[data-remove]')) {
+        if (!confirm(`Remove ${card.dataset.name} from the team? They lose their role and come out of every chat, group and schedule. Their hours and documents stay.`)) return;
+        try { await api('PATCH', '/admin/users/' + card.dataset.id, { removed: true }); toast(`${card.dataset.name} removed from the team`); peopleView(); } catch (ex) { toast(ex.message); }
+        return;
       }
       const tg = e.target.closest('[data-toggle]');
       if (tg) {
