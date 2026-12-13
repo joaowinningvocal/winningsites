@@ -1554,6 +1554,7 @@ module.exports = function ranchRouter({ dataDir }) {
   // ---- stall board: monthly boarders, nightly stays, the stall assistant
   const payApi = require('./payments')({ r, staff, db, store, newId, now, str, origin, mailer, validEmail, chat: () => chatApiRef });
   const boardApi = require('./board')({ staff, db, store, newId, now, str, isDate, stallById, horseInStall, HOLDS });
+  require('./commissions')({ staff, db, store, now, str, isDate });   // João's $1 per paid stall booking (Randy, Dec 13)
 
   // ---- time clock (shift, hours, reports)
   require('./shifts')({ staff, db, store, newId, now, str, push });

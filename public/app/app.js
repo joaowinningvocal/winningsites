@@ -266,6 +266,7 @@
     if (h.startsWith('#/documents')) return documentsView();
     if (h.startsWith('#/sent')) return sentView();
     if (h.startsWith('#/payments')) return paymentsView();
+    if (h.startsWith('#/commissions')) return commissionsView();
     if (h.startsWith('#/requests')) return requestsView();
     if (h.startsWith('#/reports')) return reportsView();
     return homeView();
@@ -444,6 +445,7 @@
         body += feature({ href: '/admin/#/hours', icon: 'clock', title: 'Hours', sub: h.onClock.length ? `On the clock: ${h.onClock.join(', ')}` : 'Nobody on the clock' });
         body += feature({ act: 'event-prep', icon: 'stall', title: 'Event / overnight boarding', sub: 'Fill in the stay and the charges, then send the agreement' });
         body += feature({ href: '#/payments', icon: 'money', title: 'Payments', sub: 'Reminders with Venmo and Zelle; mark what’s paid' });
+        if (p === 'office') body += feature({ href: '#/commissions', icon: 'money', title: 'João’s commissions', sub: '$1 per paid stall booking, month by month' });
         body += feature({ act: 'client-waivers', icon: 'pen', title: 'Send waivers to a client', sub: 'For lessons and visitors without an account' });
         body += feature({ href: '#/sent', icon: 'doc', title: 'Sent to sign', sub: 'Who signed, who still needs to; change event charges' });
         body += feature({ act: 'instructor', icon: 'doc', title: 'Instructor and insurance', sub: 'What the riding waivers show in that box' });
@@ -1717,6 +1719,60 @@
         paymentsView();
       } catch (ex) { toast(ex.message); }
     }; });
+  }
+
+  // ------------------------------------------------------------------ João's commissions (Randy, Dec 13)
+  // $1 per paid stall booking, per horse: monthly boarders every month (once that month is paid), event stays per stall.
+  // It counts in the month the money came in. Paid comes from Payments or from the office's mark here.
+  async function commissionsView(month) {
+    view.innerHTML = '<div class="wrap"><p class="muted">Loading…</p></div>';
+    const m0 = month || (location.hash.match(/month=(\d{4}-\d{2})/) || [])[1] || '';
+    let d; try { d = await api('GET', '/admin/commissions' + (m0 ? '?month=' + m0 : '')); } catch (ex) { view.innerHTML = '<div class="wrap"><p class="err">' + esc(ex.message) + '</p></div>'; return; }
+    const usd = (n) => '$' + Number(n || 0).toFixed(2), day = (x) => (x ? new Date(x + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+    const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+    const line = (g, mode) => '<article class="doc-card ' + (g.status === 'pending' ? 'requested' : 'signed') + '"><div class="doc-card__top"><span class="feature__ic">' + ic('money') + '</span><div>' +
+      '<h3>' + usd(g.amount) + ' &middot; ' + esc(g.who) + '</h3><p>' + esc(g.label) + ': ' + g.qty + ' ' + (g.kind === 'board' ? (g.qty === 1 ? 'horse' : 'horses') : (g.qty === 1 ? 'stall' : 'stalls')) + '</p>' +
+      '<p class="muted" style="font-size:.88rem">' + esc(g.units.join(', ')) + '</p>' +
+      '<p>' + (g.status === 'pending' ? 'Not paid yet' : 'Money in ' + esc(day(g.paidOn)) + ' (' + esc(g.source) + ')') + (g.status === 'paid' ? ' &middot; <b class="ok">paid to João ' + esc(day(g.payout.paidOn)) + '</b>' : '') + '</p></div></div>' +
+      '<div class="doc-card__actions">' + (mode === 'pending' ? '<input type="date" class="cm-day" data-id="' + esc(g.id) + '" value="' + todayIso + '" max="' + todayIso + '" style="max-width:170px"><button class="btn btn--red" type="button" data-cm="mark" data-id="' + esc(g.id) + '">Paid on this day</button>'
+        : mode === 'confirmed' ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="cm-pick" value="' + esc(g.id) + '"> Pick to pay João</label>' + (/^marked by/.test(g.source) ? '<button class="btn" type="button" data-cm="unmark" data-id="' + esc(g.id) + '">Not paid after all</button>' : '')
+        : '<button class="btn" type="button" data-cm="unpay" data-id="' + esc(g.id) + '">Undo payment to João</button>') + '</div></article>';
+    const other = d.months.filter((x) => x.month !== d.month && x.confirmed);
+    view.innerHTML = '<div class="wrap"><a class="back" href="#/home">&lsaquo; Home</a><div class="msgs-head"><h1 style="font-size:1.8rem">João&rsquo;s commissions</h1></div>' +
+      '<p class="muted">' + esc(d.rule) + '</p>' +
+      '<div class="field" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div><label for="cm-m">Month</label><input id="cm-m" type="month" value="' + d.month + '" min="' + d.start + '"></div><button class="btn" type="button" id="cm-csv">Download CSV</button><button class="btn" type="button" id="cm-print">Print</button></div>' +
+      '<p><b>' + esc(d.monthName) + ':</b> ' + usd(d.totals.confirmed) + ' to pay João &middot; ' + usd(d.totals.paid) + ' already paid &middot; all months not paid yet: ' + usd(d.totals.unpaidAll) + '</p>' +
+      (other.length ? '<p class="muted">Other months with commissions to pay: ' + other.map((x) => '<a class="textlink" href="#/commissions?month=' + x.month + '">' + esc(x.name) + ' (' + usd(x.confirmed) + ')</a>').join(', ') + '</p>' : '') +
+      '<p class="section-label">Money in during ' + esc(d.monthName) + ' <small>' + d.confirmed.length + '</small></p>' + (d.confirmed.map((g) => line(g, 'confirmed')).join('') || '<div class="empty">Nothing yet.</div>') +
+      (d.confirmed.length ? '<div class="field" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div><label for="cm-po">Paid to João on</label><input id="cm-po" type="date" value="' + todayIso + '"></div><button class="btn btn--red" type="button" id="cm-pay" disabled>Mark picked as paid to João</button></div>' : '') +
+      '<p class="section-label">Already paid to João <small>' + d.paid.length + '</small></p>' + (d.paid.map((g) => line(g, 'paid')).join('') || '<div class="empty">None.</div>') +
+      '<p class="section-label">Not paid yet (any month) <small>' + d.pending.length + ' &middot; ' + usd(d.totals.pending) + '</small></p><p class="muted">When the money comes in, mark it here (or mark the payment paid in Payments). It then counts in the month it came in.</p>' +
+      (d.pending.map((g) => line(g, 'pending')).join('') || '<div class="empty">None.</div>') + '</div>';
+    const q = (x) => view.querySelector(x);
+    q('#cm-print').onclick = () => window.print();
+    q('#cm-m').onchange = () => { history.replaceState(null, '', '#/commissions?month=' + q('#cm-m').value); commissionsView(q('#cm-m').value); };
+    const picks = () => [...view.querySelectorAll('.cm-pick:checked')].map((x) => x.value);
+    view.querySelectorAll('.cm-pick').forEach((x) => { x.onchange = () => { q('#cm-pay').disabled = !picks().length; }; });
+    if (q('#cm-pay')) q('#cm-pay').onclick = async () => { const ids = picks(), amt = d.confirmed.filter((g) => ids.includes(g.id)).reduce((s, g) => s + g.amount, 0);
+      if (!ids.length || !confirm('Mark ' + usd(amt) + ' as paid to João on ' + day(q('#cm-po').value) + '?')) return;
+      try { await api('POST', '/admin/commissions/payout', { ids, paidOn: q('#cm-po').value }); toast('Marked paid'); commissionsView(d.month); } catch (ex) { toast(ex.message); } };
+    view.querySelectorAll('[data-cm]').forEach((b) => { b.onclick = async () => {
+      const id = b.dataset.id;
+      try {
+        if (b.dataset.cm === 'mark') { const dd = view.querySelector('.cm-day[data-id="' + CSS.escape(id) + '"]').value; await api('POST', '/admin/commissions/mark', { id, paidOn: dd }); toast('Marked paid'); }
+        if (b.dataset.cm === 'unmark') { if (!confirm('Take off the paid mark?')) return; await api('POST', '/admin/commissions/mark', { id, undo: true }); }
+        if (b.dataset.cm === 'unpay') { if (!confirm('Undo the payment to João? It goes back to “to pay João”.')) return; await api('POST', '/admin/commissions/payout', { ids: [id], undo: true }); }
+        commissionsView(d.month);
+      } catch (ex) { toast(ex.message); }
+    }; });
+    q('#cm-csv').onclick = () => {
+      const qq = (x) => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"';
+      const rows = [['Project', 'Who', 'What', 'Horses / stalls', 'Count', 'Money in', 'Status', 'Paid to João on', 'Commission (USD)']];
+      const st = { confirmed: 'Confirmed', paid: 'Paid to João', pending: 'Not paid yet' };
+      d.confirmed.concat(d.paid).concat(d.pending).forEach((g) => rows.push(['Winning Ranch', g.who, g.label, g.units.join('; '), g.qty, g.paidOn || '', st[g.status], g.payout ? g.payout.paidOn : '', g.status === 'pending' ? '0.00' : g.amount.toFixed(2)]));
+      rows.push([]); rows.push(['', 'Total to pay João (' + d.monthName + ')', '', '', '', '', '', '', d.totals.confirmed.toFixed(2)]); rows.push(['', 'Already paid (' + d.monthName + ')', '', '', '', '', '', '', d.totals.paid.toFixed(2)]);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.map(qq).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = 'winning-ranch-commissions-' + d.month + '.csv'; a.click();
+    };
   }
 
   // ------------------------------------------------------------------ boarder requests (Randy, Dec 2)
