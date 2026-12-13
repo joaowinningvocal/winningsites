@@ -22,7 +22,7 @@ db.bookings.push(
   S({ name: 'Kelli Fyles', stallIds: [st[6], st[7]], horses: ['Kowboy', 'Doris'], horseIds: ['h_kow', 'h_dor'], from: '2026-10-28', to: '2026-11-30' }),         // Nov
   S({ name: 'Kelli Fyles', stallIds: [st[20], st[21]], horses: ['Kowboy', 'Doris'], horseIds: ['h_kow', 'h_dor'], from: '2026-11-30', to: '2026-12-13' }),       // moved: Nov 30 (Nov again) + Dec
   S({ name: 'Jenna', stallIds: [st[13]], horses: ['Dior'], horseIds: ['h_dior'], from: '2026-10-28', to: '2026-11-30', ours: true }),                             // ours: no
-  S({ name: '', stallIds: [st[14]], horses: ['Dior'], horseIds: ['h_dior'], from: '2026-12-13', to: '2026-12-14', kind: 'nightly', source: 'ai' }),              // our horse on a nightly: no
+  S({ name: '', stallIds: [st[14]], horses: ['Dior'], horseIds: [''], from: '2026-12-13', to: '2026-12-14', kind: 'nightly', source: 'ai' }),              // our horse on a nightly: no
   S({ name: 'Chrysti Evans', stallIds: [st[12], st[13], st[14]], horses: ['', '', ''], from: '2026-12-01', to: '2026-12-13', kind: 'nightly', source: 'ai' }),   // NFR 3 stalls
   S({ name: 'Brittnee Steele', stallIds: [st[15], st[16]], horses: ['', ''], from: '2026-11-30', to: '2026-12-13', kind: 'nightly', source: 'ai' }),             // NFR 2 stalls, no payment
   S({ name: 'Reviewer', stallIds: [st[9]], from: '2026-11-05', to: '2026-11-06', kind: 'nightly', source: 'web', status: 'declined' }),                         // declined: no

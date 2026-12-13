@@ -40,7 +40,8 @@ module.exports = function commissions({ staff, db, store, now, str, isDate }) {
       if (!counts(b)) continue;
       const stalls = b.stallIds || [];
       const horses = stalls.map((sid, i) => {
-        const h = horseOf((b.horseIds || [])[i]);
+        const hn = norm((b.horses || [])[i]);   // a stay typed with names only (no horse picked) still knows our horses by name
+        const h = horseOf((b.horseIds || [])[i]) || (hn ? (db.horses || []).find((x) => x.active !== false && norm(x.name) === hn && (x.ours || (x.ownerId && norm(((db.users || []).find((u) => u.id === x.ownerId) || {}).name) === norm(b.name)))) : null);
         return { key: h ? h.id : `${norm(b.name)}|${norm((b.horses || [])[i]) || sid}`, name: (h && h.name) || (b.horses || [])[i] || '', stall: stallName(sid), ours: !!(h && h.ours), ownerId: h ? h.ownerId : null };
       }).filter((h) => !h.ours);
       if (!horses.length) continue;
