@@ -37,9 +37,12 @@ module.exports = function commissions({ staff, db, store, now, str, isDate }) {
     const out = new Map();
     const pays = db.payments || [];
     // The ranch's own horses: flagged on the horse, or boarded on one of the ranch's own monthly stalls (Dec 13: Hebe, Dior, Thor, Zeb and Drogo's overnight, once picked as horses, counted as a $5 guest stay)
-    const ourB = (db.bookings || []).filter((x) => x.ours && !['cancelled', 'declined'].includes(x.status));
-    const ourIds = new Set(ourB.flatMap((x) => x.horseIds || []).filter(Boolean));
-    const ourNames = new Set(ourB.flatMap((x) => (x.horses || []).map(norm)).filter(Boolean));
+    // …but never a horse that also boards in a client's name (the barn sheet marked Kelli Fyles's Superstar as ours for Oct 28–30)
+    const live = (db.bookings || []).filter((x) => !['cancelled', 'declined'].includes(x.status));
+    const theirs = live.filter((x) => !x.ours && x.name), ourB = live.filter((x) => x.ours);
+    const cIds = new Set(theirs.flatMap((x) => x.horseIds || [])), cNames = new Set(theirs.flatMap((x) => (x.horses || []).map(norm)));
+    const ourIds = new Set(ourB.flatMap((x) => x.horseIds || []).filter((x) => x && !cIds.has(x)));
+    const ourNames = new Set(ourB.flatMap((x) => (x.horses || []).map(norm)).filter((x) => x && !cNames.has(x)));
     for (const b of db.bookings || []) {
       if (!counts(b)) continue;
       const stalls = b.stallIds || [];

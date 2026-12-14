@@ -19,7 +19,8 @@ db.horses.push(H('h_dek', 'DeKolta', 'u_amanda'), H('h_kow', 'Kowboy', 'u_kelli'
 const S = (o) => ({ id: 'b_' + Math.random().toString(16).slice(2, 10), ref: 'WR' + Math.floor(Math.random() * 9000), status: 'confirmed', source: 'staff', kind: 'monthly', ours: false, horses: [], ponies: [], horseIds: [], care: 'full', parking: false, estimate: null, staffNote: '', createdBy: 'Jenna', createdAt: '2026-10-29T00:00:00Z', ...o });
 db.bookings.push(
   S({ name: 'Amanda Strickland', stallIds: [st[1]], horses: ['DeKolta'], horseIds: ['h_dek'], from: '2026-10-28', to: null }),                                // ongoing: Nov, Dec
-  S({ name: 'Kelli Fyles', stallIds: [st[6], st[7]], horses: ['Kowboy', 'Doris'], horseIds: ['h_kow', 'h_dor'], from: '2026-10-28', to: '2026-11-30' }),         // Nov
+  S({ name: 'Kelli Fyles', stallIds: [st[6], st[7]], horses: ['Kowboy', 'Doris'], horseIds: ['h_kow', 'h_dor'], from: '2026-10-28', to: '2026-11-30' }),
+  S({ name: 'Kelli Fyles', stallIds: [st[6]], horses: ['Kowboy'], horseIds: ['h_kow'], from: '2026-10-26', to: '2026-10-28', ours: true, createdBy: 'Barn sheet' }),   // barn sheet marked a client horse ours (production: Superstar): Kowboy still counts         // Nov
   S({ name: 'Kelli Fyles', stallIds: [st[20], st[21]], horses: ['Kowboy', 'Doris'], horseIds: ['h_kow', 'h_dor'], from: '2026-11-30', to: '2026-12-13' }),       // moved: Nov 30 (Nov again) + Dec
   S({ name: 'Jenna', stallIds: [st[13]], horses: ['Dior'], horseIds: ['h_dior'], from: '2026-10-28', to: '2026-11-30', ours: true }),                             // ours: no
   S({ name: '', stallIds: [st[14]], horses: ['Dior'], horseIds: [''], from: '2026-12-13', to: '2026-12-14', kind: 'nightly', source: 'ai' }),              // our horse on a nightly: no
