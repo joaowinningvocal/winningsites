@@ -36,13 +36,17 @@ module.exports = function commissions({ staff, db, store, now, str, isDate }) {
   function groups() {
     const out = new Map();
     const pays = db.payments || [];
+    // The ranch's own horses: flagged on the horse, or boarded on one of the ranch's own monthly stalls (Dec 13: Hebe, Dior, Thor, Zeb and Drogo's overnight, once picked as horses, counted as a $5 guest stay)
+    const ourB = (db.bookings || []).filter((x) => x.ours && !['cancelled', 'declined'].includes(x.status));
+    const ourIds = new Set(ourB.flatMap((x) => x.horseIds || []).filter(Boolean));
+    const ourNames = new Set(ourB.flatMap((x) => (x.horses || []).map(norm)).filter(Boolean));
     for (const b of db.bookings || []) {
       if (!counts(b)) continue;
       const stalls = b.stallIds || [];
       const horses = stalls.map((sid, i) => {
         const hn = norm((b.horses || [])[i]);   // a stay typed with names only (no horse picked) still knows our horses by name
         const h = horseOf((b.horseIds || [])[i]) || (hn ? (db.horses || []).find((x) => x.active !== false && norm(x.name) === hn && (x.ours || (x.ownerId && norm(((db.users || []).find((u) => u.id === x.ownerId) || {}).name) === norm(b.name)))) : null);
-        return { key: h ? h.id : `${norm(b.name)}|${norm((b.horses || [])[i]) || sid}`, name: (h && h.name) || (b.horses || [])[i] || '', stall: stallName(sid), ours: !!(h && h.ours), ownerId: h ? h.ownerId : null };
+        return { key: h ? h.id : `${norm(b.name)}|${norm((b.horses || [])[i]) || sid}`, name: (h && h.name) || (b.horses || [])[i] || '', stall: stallName(sid), ours: h ? !!(h.ours || ourIds.has(h.id)) : !!(hn && !b.name && ourNames.has(hn)), ownerId: h ? h.ownerId : null };
       }).filter((h) => !h.ours);
       if (!horses.length) continue;
       if ((b.kind || 'nightly') === 'monthly') {

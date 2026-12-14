@@ -15,7 +15,7 @@ const f = path.join(DATA, 'ranch.json'), db = JSON.parse(fs.readFileSync(f, 'utf
 const st = db.stalls.map((s) => s.id);
 const H = (id, name, ownerId, ours) => ({ id, name, ownerId, ours: !!ours, active: true, breed: '', notes: '', arrivedOn: '2026-10-28', stallId: '' });
 db.users.push({ id: 'u_kelli', name: 'Kelli Fyles', email: 'kelli@example.com', role: 'owner', active: true }, { id: 'u_amanda', name: 'Amanda Strickland', email: 'a@example.com', role: 'owner', active: true });
-db.horses.push(H('h_dek', 'DeKolta', 'u_amanda'), H('h_kow', 'Kowboy', 'u_kelli'), H('h_dor', 'Doris', 'u_kelli'), H('h_dior', 'Dior', '', true));
+db.horses.push(H('h_dek', 'DeKolta', 'u_amanda'), H('h_kow', 'Kowboy', 'u_kelli'), H('h_dor', 'Doris', 'u_kelli'), H('h_dior', 'Dior', '', true), H('h_hebe', 'Hebe', '', false));   // Hebe: the ranch's, but not flagged on the horse (as in production)
 const S = (o) => ({ id: 'b_' + Math.random().toString(16).slice(2, 10), ref: 'WR' + Math.floor(Math.random() * 9000), status: 'confirmed', source: 'staff', kind: 'monthly', ours: false, horses: [], ponies: [], horseIds: [], care: 'full', parking: false, estimate: null, staffNote: '', createdBy: 'Jenna', createdAt: '2026-10-29T00:00:00Z', ...o });
 db.bookings.push(
   S({ name: 'Amanda Strickland', stallIds: [st[1]], horses: ['DeKolta'], horseIds: ['h_dek'], from: '2026-10-28', to: null }),                                // ongoing: Nov, Dec
@@ -23,6 +23,8 @@ db.bookings.push(
   S({ name: 'Kelli Fyles', stallIds: [st[20], st[21]], horses: ['Kowboy', 'Doris'], horseIds: ['h_kow', 'h_dor'], from: '2026-11-30', to: '2026-12-13' }),       // moved: Nov 30 (Nov again) + Dec
   S({ name: 'Jenna', stallIds: [st[13]], horses: ['Dior'], horseIds: ['h_dior'], from: '2026-10-28', to: '2026-11-30', ours: true }),                             // ours: no
   S({ name: '', stallIds: [st[14]], horses: ['Dior'], horseIds: [''], from: '2026-12-13', to: '2026-12-14', kind: 'nightly', source: 'ai' }),              // our horse on a nightly: no
+  S({ name: 'Jenna', stallIds: [st[13]], horses: ['Hebe'], horseIds: ['h_hebe'], from: '2026-12-14', to: null, ours: true }),                           // ours from Dec 14
+  S({ name: '', stallIds: [st[13]], horses: ['Hebe'], horseIds: ['h_hebe'], from: '2026-12-13', to: '2026-12-14', kind: 'nightly', source: 'ai' }),   // Dec 13 overnight, horse picked: no (production WR1047)
   S({ name: 'Chrysti Evans', stallIds: [st[12], st[13], st[14]], horses: ['', '', ''], from: '2026-12-01', to: '2026-12-13', kind: 'nightly', source: 'ai' }),   // NFR 3 stalls
   S({ name: 'Brittnee Steele', stallIds: [st[15], st[16]], horses: ['', ''], from: '2026-11-30', to: '2026-12-13', kind: 'nightly', source: 'ai' }),             // NFR 2 stalls, no payment
   S({ name: 'Reviewer', stallIds: [st[9]], from: '2026-11-05', to: '2026-11-06', kind: 'nightly', source: 'web', status: 'declined' }),                         // declined: no
@@ -39,7 +41,7 @@ try {
   let r = await api('GET', '/admin/commissions?month=2026-11');
   const ids = (l) => l.map((x) => x.id);
   ok('November: Kelli’s November board is paid (Payments: “November board” on Nov 5) → $2 for 2 horses, moves between stalls counted once', r.status === 200 && r.j.confirmed.length === 1 && r.j.confirmed[0].who === 'Kelli Fyles' && r.j.confirmed[0].qty === 2 && r.j.confirmed[0].amount === 2 && r.j.confirmed[0].paidOn === '2026-11-05' && r.j.totals.confirmed === 2, JSON.stringify(r.j).slice(0, 900));
-  ok('ours, placeholders and declined bookings don’t count', !JSON.stringify(r.j).match(/Dior|Reviewer|Jenna/) && !r.j.pending.some((x) => x.who === 'Boarder' || x.who === 'Guest'), JSON.stringify(r.j.pending.map((x) => x.who + ' ' + x.label)));
+  ok('ours, placeholders and declined bookings don’t count', !JSON.stringify(r.j).match(/Dior|Hebe|Reviewer|Jenna/) && !r.j.pending.some((x) => x.who === 'Boarder' || x.who === 'Guest'), JSON.stringify(r.j.pending.map((x) => x.who + ' ' + x.label)));
   const pend = r.j.pending.map((x) => `${x.who}|${x.label}|${x.qty}`);
   ok('not paid yet: Amanda Nov + Dec, Kelli Dec, Brittnee’s 2-stall stay', pend.includes('Amanda Strickland|November 2026 board|1') && pend.includes('Amanda Strickland|December 2026 board|1') && pend.includes('Kelli Fyles|December 2026 board|2') && pend.some((x) => /^Brittnee Steele\|Stay 2026-11-30 to 2026-12-13.*\|2$/.test(x)) && r.j.pending.length === 4, JSON.stringify(pend));
   r = await api('GET', '/admin/commissions?month=2026-12');
